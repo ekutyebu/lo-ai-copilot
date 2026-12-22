@@ -588,36 +588,46 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         btn_theme = make_ctrl("Button", "btnChipTheme", 100, 60, 84, 24, {"Label": "+ Theme", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
         btn_proof = make_ctrl("Button", "btnChipProof", 190, 60, 86, 24, {"Label": "Proofread", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
 
-        # Scrollable chat viewport + inner feed container for real message bubbles
-        feed_h = max(180, h - 224)
-        viewport = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainer", ctx)
-        vp_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainerModel", ctx)
-        vp_model.BackgroundColor = 0x0B0C0E
-        viewport.setModel(vp_model)
-        cont.addControl("chatViewport", viewport)
-        viewport.setPosSize(8, 92, w - 16, feed_h, 15)
-
-        feed = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainer", ctx)
-        feed_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainerModel", ctx)
-        feed_model.BackgroundColor = 0x0B0C0E
-        feed.setModel(feed_model)
-        viewport.addControl("chatFeed", feed)
-        feed.setPosSize(0, 0, w - 16, feed_h, 15)
-
-        self._bubble_y = 6
+        # Flat bubble stack directly inside `cont` (nested UnoControlContainers fail to paint on Windows AWT)
+        self._bubbles = []  # list of (ctrl, is_user, text, h)
         self._bubble_idx = 0
 
+        def _layout_bubbles():
+            cur_ps = cont.getPosSize()
+            cw = max(240, cur_ps.Width or w)
+            ch = max(380, cur_ps.Height or h)
+            top_y = 92
+            bot_y = ch - 130
+            avail_h = max(120, bot_y - top_y)
+
+            # Show only the most recent bubbles that fit in avail_h, stacked from top_y
+            visible = []
+            used_h = 0
+            for item in reversed(self._bubbles):
+                _, _, _, bh = item
+                if used_h + bh + 8 <= avail_h or not visible:
+                    visible.append(item)
+                    used_h += bh + 8
+                else:
+                    item[0].setVisible(False)
+            visible.reverse()
+
+            y = top_y
+            for b_ctrl, is_user, _, bh in visible:
+                bw = int((cw - 16) * 0.78) if is_user else int((cw - 16) * 0.90)
+                bx = (cw - 8 - bw) if is_user else 8
+                b_ctrl.setPosSize(bx, y, bw, bh, 15)
+                b_ctrl.setVisible(True)
+                y += bh + 8
+
         def _add_bubble(role, text):
-            vp_ps = viewport.getPosSize()
-            vp_w = max(220, vp_ps.Width)
-            vp_h = max(140, vp_ps.Height)
+            cur_ps = cont.getPosSize()
+            cw = max(240, cur_ps.Width or w)
             is_user = role == "user"
-            bw = int(vp_w * 0.78) if is_user else int(vp_w * 0.90)
-            bx = (vp_w - bw - 4) if is_user else 4
-            # Estimate bubble height from wrapped line count
+            bw = int((cw - 16) * 0.78) if is_user else int((cw - 16) * 0.90)
             chars_per_line = max(22, int(bw / 7))
-            lines_cnt = sum(max(1, (len(ln) + chars_per_line - 1) // chars_per_line) for ln in text.splitlines() or [""])
-            bh = max(34, min(180, lines_cnt * 16 + 14))
+            lines_cnt = sum(max(1, (len(ln) + chars_per_line - 1) // chars_per_line) for ln in (text.splitlines() or [""]))
+            bh = max(34, min(170, lines_cnt * 16 + 14))
 
             b_ctrl = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlEdit", ctx)
             b_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlEditModel", ctx)
@@ -633,12 +643,9 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             b_model.Text = text
             b_ctrl.setModel(b_model)
             self._bubble_idx += 1
-            feed.addControl(f"bubble_{self._bubble_idx}", b_ctrl)
-            b_ctrl.setPosSize(bx, self._bubble_y, bw, bh, 15)
-            self._bubble_y += bh + 8
-            # Auto-scroll feed upward so newest bubble is visible at the bottom
-            offset_y = min(0, vp_h - self._bubble_y)
-            feed.setPosSize(0, offset_y, vp_w, max(vp_h, self._bubble_y), 15)
+            cont.addControl(f"bubble_{self._bubble_idx}", b_ctrl)
+            self._bubbles.append((b_ctrl, is_user, text, bh))
+            _layout_bubbles()
 
         _add_bubble("assistant", "✦ LibreOffice AI Copilot\nReady • Human Approval Gate\nAsk anything, or click 'Full UI ↗'.")
 
@@ -651,14 +658,11 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             nw = max(260, nw)
             nh = max(380, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
-            new_vp_h = max(120, nh - 224)
-            viewport.setPosSize(8, 92, nw - 16, new_vp_h, 15)
-            offset_y = min(0, new_vp_h - self._bubble_y)
-            feed.setPosSize(0, offset_y, nw - 16, max(new_vp_h, self._bubble_y), 15)
             btn_approve.setPosSize(8, nh - 124, 184, 28, 15)
             btn_reject.setPosSize(198, nh - 124, 78, 28, 15)
             txt_in.setPosSize(8, nh - 88, nw - 92, 68, 15)
             btn_send.setPosSize(nw - 78, nh - 88, 70, 68, 15)
+            _layout_bubbles()
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
 
