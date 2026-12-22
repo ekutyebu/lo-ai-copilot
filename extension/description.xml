@@ -3,12 +3,12 @@
              xmlns:xlink="http://www.w3.org/1999/xlink"
              xmlns:l="http://openoffice.org/extensions/description/2006">
   <identifier value="org.group11.loaicopilot" />
-  <version value="2.7.1" />
+  <version value="2.7.2" />
   <display-name>
     <name lang="en">LibreOffice AI Copilot (Local-First)</name>
   </display-name>
   <publisher>
-    <name xlink:href="https://github.com/ekutyebu/lo-ai-copilot" lang="en">Group 11 - Open Source AI Copilot</name>
+    <name xlink:href="https://github.com/ekutyebu/lo-ai-copilot" lang="en">2BigDev</name>
   </publisher>
   <dependencies>
     <l:OpenOffice.org-minimal-version value="4.1" l:name="OpenOffice.org 4.1" />

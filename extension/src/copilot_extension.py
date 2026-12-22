@@ -578,8 +578,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             return c
 
         cfg = _load_cfg()
-        make_ctrl("FixedText", "lblStatus", 8, 8, w - 92, 18, {"Label": f"✦ {cfg['ollama_model']} • Copilot", "TextColor": 0xECEEF2})
-        btn_web = make_ctrl("Button", "btnWeb", w - 80, 6, 72, 20, {"Label": "Full UI ↗", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        make_ctrl("FixedText", "lblStatus", 8, 8, w - 16, 18, {"Label": f"✦ {cfg['ollama_model']} • Local-First", "TextColor": 0xECEEF2})
         cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 30, 120, 24, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,), "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2})
         btn_hist = make_ctrl("Button", "btnHist", 134, 30, 68, 24, {"Label": "History", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
         btn_cfg = make_ctrl("Button", "btnCfg", 208, 30, 68, 24, {"Label": "Settings", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
@@ -647,7 +646,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             self._bubbles.append((b_ctrl, is_user, text, bh))
             _layout_bubbles()
 
-        _add_bubble("assistant", "✦ LibreOffice AI Copilot\nReady • Human Approval Gate\nAsk anything, or click 'Full UI ↗'.")
+        _add_bubble("assistant", "✦ LibreOffice AI Copilot by 2BigDev\nReady • Human Approval Gate\nAsk anything to edit, draft, or proofread.")
 
         btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
         btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
@@ -742,6 +741,49 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 st = p_styles.getByName("Standard")
                 st.CharFontName = theme.get("body_font", "Liberation Serif")
 
+        def _direct_ollama_fallback(msg, mode):
+            """Zero-DB standalone fallback for Extension Store users without FastAPI/PostgreSQL."""
+            c = _load_cfg()
+            if mode == "create_theme" or any(k in msg.lower() for k in ("theme", "palette", "color")):
+                res = _http_json(
+                    f"{c['ollama_url'].rstrip('/')}/api/chat",
+                    {
+                        "model": c["ollama_model"],
+                        "stream": False,
+                        "format": {
+                            "type": "object",
+                            "properties": {
+                                "name": {"type": "string"},
+                                "primary_color": {"type": "string"},
+                                "accent_color": {"type": "string"},
+                                "heading_font": {"type": "string"},
+                                "body_font": {"type": "string"},
+                            },
+                            "required": ["name", "primary_color", "accent_color", "heading_font", "body_font"],
+                        },
+                        "messages": [
+                            {"role": "system", "content": "Return ONLY JSON for a LibreOffice document theme."},
+                            {"role": "user", "content": msg},
+                        ],
+                    },
+                    method="POST",
+                )
+                theme = json.loads(res["message"]["content"])
+                return f"Proposed theme '{theme['name']}' ({theme['primary_color']} / {theme['accent_color']}).", None, theme, None
+            res = _http_json(
+                f"{c['ollama_url'].rstrip('/')}/api/chat",
+                {
+                    "model": c["ollama_model"],
+                    "stream": False,
+                    "messages": [
+                        {"role": "system", "content": "You are LibreOffice AI Copilot by 2BigDev. Be concise and helpful."},
+                        {"role": "user", "content": msg},
+                    ],
+                },
+                method="POST",
+            )
+            return res["message"]["content"].strip(), None, None, None
+
         def on_send():
             msg = txt_in.getText().strip()
             if not msg:
@@ -751,7 +793,6 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             mode = cmb_mode.getSelectedItem() or "auto"
             append_block(msg, role="user")
             try:
-                tok = _login_token(c)
                 if mode == "edit_doc":
                     _, paras = _active_doc_paragraphs()
                     preview = "\n".join(f"[{p['index']}] {p['text'][:220]}" for p in paras[:12])
@@ -784,12 +825,19 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     set_pending(None, None, edit_plan)
                     return
 
-                res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
-                extra = res.get("payload_json") or {}
-                plan = extra.get("plan")
-                theme = extra.get("theme")
-                edit_plan = extra.get("edit_plan")
-                lines = [f"✦ {res['content']}"]
+                try:
+                    tok = _login_token(c)
+                    res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
+                    extra = res.get("payload_json") or {}
+                    plan = extra.get("plan")
+                    theme = extra.get("theme")
+                    edit_plan = extra.get("edit_plan")
+                    content = res["content"]
+                except Exception:
+                    # Standalone fallback: talk directly to local Ollama without requiring FastAPI/PostgreSQL
+                    content, plan, theme, edit_plan = _direct_ollama_fallback(msg, mode)
+
+                lines = [f"✦ {content}"]
                 if plan:
                     for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
                         lines.append(f"  {idx}. [{b.get('type')}] {(b.get('text') or '')[:36]}")
@@ -803,13 +851,13 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         def on_approve():
             c = _load_cfg()
             try:
-                tok = _login_token(c)
                 base = c["api_url"].rstrip("/")
                 if self._last_edit_plan:
                     _apply_edit_to_active_doc(self._last_edit_plan)
                     append_block(f"✓ Applied edit: {self._last_edit_plan.get('summary')}", role="assistant")
                     set_pending(None, None, None)
                 elif self._last_plan:
+                    tok = _login_token(c)
                     doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
                     file_path = doc_res["versions"][0]["file_path"]
                     append_block(f"✓ Built '{doc_res['title']}' (v1.odt)", role="assistant")
@@ -817,9 +865,13 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
                     desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
-                    t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
                     _apply_theme_to_active_doc(self._last_theme)
-                    append_block(f"✓ Saved & applied theme '{t_res['name']}'", role="assistant")
+                    try:
+                        tok = _login_token(c)
+                        _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
+                    except Exception:
+                        pass
+                    append_block(f"✓ Applied theme '{self._last_theme.get('name')}'", role="assistant")
                     set_pending(None, None, None)
             except Exception as exc:
                 append_block(f"⚠ APPROVE ERROR: {exc}", role="assistant")
@@ -865,11 +917,6 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             except Exception as exc:
                 append_block(f"⚠ LanguageTool error: {exc}")
 
-        def on_web():
-            import webbrowser
-            webbrowser.open(_load_cfg()["api_url"])
-
-        btn_web.addActionListener(_ClickListener(on_web))
         btn_send.addActionListener(_ClickListener(on_send))
         btn_approve.addActionListener(_ClickListener(on_approve))
         btn_reject.addActionListener(_ClickListener(on_reject))
