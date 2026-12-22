@@ -588,22 +588,60 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         btn_theme = make_ctrl("Button", "btnChipTheme", 100, 60, 84, 24, {"Label": "+ Theme", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
         btn_proof = make_ctrl("Button", "btnChipProof", 190, 60, 86, 24, {"Label": "Proofread", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
 
-        txt_log = make_ctrl(
-            "Edit",
-            "txtLog",
-            8,
-            92,
-            w - 16,
-            max(180, h - 224),
-            {
-                "MultiLine": True,
-                "ReadOnly": True,
-                "VScroll": True,
-                "BackgroundColor": 0x131417,
-                "TextColor": 0xECEEF2,
-                "Text": "✦ LibreOffice AI Copilot (Local-First)\nWorked on: Ready • Human Approval Gate\n\nAsk anything, or click 'Full UI ↗' for the full web workspace.",
-            },
-        )
+        # Scrollable chat viewport + inner feed container for real message bubbles
+        feed_h = max(180, h - 224)
+        viewport = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainer", ctx)
+        vp_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainerModel", ctx)
+        vp_model.BackgroundColor = 0x0B0C0E
+        viewport.setModel(vp_model)
+        cont.addControl("chatViewport", viewport)
+        viewport.setPosSize(8, 92, w - 16, feed_h, 15)
+
+        feed = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainer", ctx)
+        feed_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainerModel", ctx)
+        feed_model.BackgroundColor = 0x0B0C0E
+        feed.setModel(feed_model)
+        viewport.addControl("chatFeed", feed)
+        feed.setPosSize(0, 0, w - 16, feed_h, 15)
+
+        self._bubble_y = 6
+        self._bubble_idx = 0
+
+        def _add_bubble(role, text):
+            vp_ps = viewport.getPosSize()
+            vp_w = max(220, vp_ps.Width)
+            vp_h = max(140, vp_ps.Height)
+            is_user = role == "user"
+            bw = int(vp_w * 0.78) if is_user else int(vp_w * 0.90)
+            bx = (vp_w - bw - 4) if is_user else 4
+            # Estimate bubble height from wrapped line count
+            chars_per_line = max(22, int(bw / 7))
+            lines_cnt = sum(max(1, (len(ln) + chars_per_line - 1) // chars_per_line) for ln in text.splitlines() or [""])
+            bh = max(34, min(180, lines_cnt * 16 + 14))
+
+            b_ctrl = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlEdit", ctx)
+            b_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlEditModel", ctx)
+            b_model.MultiLine = True
+            b_model.ReadOnly = True
+            b_model.Border = 1
+            if is_user:
+                b_model.BackgroundColor = 0x172554
+                b_model.TextColor = 0xEFF6FF
+            else:
+                b_model.BackgroundColor = 0x18191D
+                b_model.TextColor = 0xECEEF2
+            b_model.Text = text
+            b_ctrl.setModel(b_model)
+            self._bubble_idx += 1
+            feed.addControl(f"bubble_{self._bubble_idx}", b_ctrl)
+            b_ctrl.setPosSize(bx, self._bubble_y, bw, bh, 15)
+            self._bubble_y += bh + 8
+            # Auto-scroll feed upward so newest bubble is visible at the bottom
+            offset_y = min(0, vp_h - self._bubble_y)
+            feed.setPosSize(0, offset_y, vp_w, max(vp_h, self._bubble_y), 15)
+
+        _add_bubble("assistant", "✦ LibreOffice AI Copilot\nReady • Human Approval Gate\nAsk anything, or click 'Full UI ↗'.")
+
         btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
         btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
         txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
@@ -613,7 +651,10 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             nw = max(260, nw)
             nh = max(380, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
-            txt_log.setPosSize(8, 92, nw - 16, max(120, nh - 224), 15)
+            new_vp_h = max(120, nh - 224)
+            viewport.setPosSize(8, 92, nw - 16, new_vp_h, 15)
+            offset_y = min(0, new_vp_h - self._bubble_y)
+            feed.setPosSize(0, offset_y, nw - 16, max(new_vp_h, self._bubble_y), 15)
             btn_approve.setPosSize(8, nh - 124, 184, 28, 15)
             btn_reject.setPosSize(198, nh - 124, 78, 28, 15)
             txt_in.setPosSize(8, nh - 88, nw - 92, 68, 15)
@@ -621,9 +662,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
 
-        def append_block(block):
-            cur = txt_log.getText()
-            txt_log.setText((cur + "\n\n" + block).strip())
+        def append_block(block, role="assistant"):
+            _add_bubble(role, block)
 
         def set_pending(plan, theme, edit_plan=None):
             self._last_plan = plan
@@ -640,7 +680,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             txt_in.setText("")
             c = _load_cfg()
             mode = cmb_mode.getSelectedItem() or "auto"
-            append_block(f"━━ [YOU] ({mode}) ━━━━━━━━━━━━\n{msg}")
+            append_block(msg, role="user")
             try:
                 tok = _login_token(c)
                 res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
@@ -648,16 +688,16 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 plan = extra.get("plan")
                 theme = extra.get("theme")
                 edit_plan = extra.get("edit_plan")
-                lines = [f"✦ [AI COPILOT] ────────────────\n{res['content']}"]
+                lines = [f"✦ {res['content']}"]
                 if plan:
                     for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
                         lines.append(f"  {idx}. [{b.get('type')}] {(b.get('text') or '')[:36]}")
                 elif theme:
                     lines.append(f"Theme: {theme.get('primary_color')} / {theme.get('accent_color')}")
-                append_block("\n".join(lines))
+                append_block("\n".join(lines), role="assistant")
                 set_pending(plan, theme, edit_plan)
             except Exception as exc:
-                append_block(f"⚠ ERROR\n{exc}")
+                append_block(f"⚠ ERROR: {exc}", role="assistant")
 
         def on_approve():
             c = _load_cfg()
@@ -667,29 +707,30 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 if self._last_plan:
                     doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
                     file_path = doc_res["versions"][0]["file_path"]
-                    append_block(f"✓ Built '{doc_res['title']}' (v1.odt)")
+                    append_block(f"✓ Built '{doc_res['title']}' (v1.odt)", role="assistant")
                     set_pending(None, None, None)
                     desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
                     desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
                     t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
-                    append_block(f"✓ Saved theme '{t_res['name']}'")
+                    append_block(f"✓ Saved theme '{t_res['name']}'", role="assistant")
                     set_pending(None, None, None)
             except Exception as exc:
-                append_block(f"⚠ APPROVE ERROR\n{exc}")
+                append_block(f"⚠ APPROVE ERROR: {exc}", role="assistant")
 
         def on_reject():
             set_pending(None, None, None)
-            append_block("✕ Proposal dismissed.")
+            append_block("✕ Proposal dismissed.", role="assistant")
 
         def on_history():
             c = _load_cfg()
             try:
                 tok = _login_token(c)
                 msgs = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/history", method="GET", token=tok)
-                txt_log.setText("\n\n".join(f"{'▶' if m['role']=='user' else '✦'} {m['content']}" for m in msgs[-10:]) or "No history yet.")
+                for m in msgs[-6:]:
+                    _add_bubble("user" if m["role"] == "user" else "assistant", m["content"])
             except Exception as exc:
-                append_block(f"⚠ HISTORY ERROR\n{exc}")
+                append_block(f"⚠ HISTORY ERROR: {exc}", role="assistant")
 
         def on_cfg():
             h = CopilotHandler(ctx)
