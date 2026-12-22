@@ -197,3 +197,13 @@ class CopilotSettingsUpdate(BaseModel):
     ollama_model: str | None = Field(default=None, min_length=1, max_length=120)
     ollama_url: str | None = None
     languagetool_url: str | None = None
+
+
+class EditActionPlan(BaseModel):
+    summary: str = Field(min_length=1, max_length=500)
+    action: Literal["replace_paragraph", "append_paragraph", "find_replace"]
+    paragraph_index: int = Field(default=0, ge=0)
+    expected_old: str = ""
+    new_text: str = ""
+    find_text: str = ""
+    replace_text: str = ""

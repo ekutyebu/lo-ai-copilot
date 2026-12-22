@@ -45,6 +45,24 @@ def _run_worker(payload: dict, timeout_sec: int = 30) -> dict:
                     uno_worker.apply_theme_to_doc(doc, payload["theme"])
                     uno_worker.save_as(doc, payload["out_path"], payload.get("kind", "odt"))
                     return {"themed": True, "out_path": payload["out_path"]}
+                if action == "execute_edit_plan":
+                    plan = payload["plan"]
+                    act = plan["action"]
+                    if act == "replace_paragraph":
+                        uno_worker.replace_paragraph(doc, int(plan.get("paragraph_index", 0)), plan.get("expected_old", ""), plan.get("new_text", ""))
+                    elif act == "append_paragraph":
+                        from com.sun.star.text.ControlCharacter import PARAGRAPH_BREAK
+                        cursor = doc.Text.createTextCursor()
+                        cursor.gotoEnd(False)
+                        doc.Text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+                        doc.Text.insertString(cursor, plan.get("new_text", ""), False)
+                    elif act == "find_replace":
+                        desc = doc.createReplaceDescriptor()
+                        desc.SearchString = plan.get("find_text", "")
+                        desc.ReplaceString = plan.get("replace_text", "")
+                        doc.replaceAll(desc)
+                    uno_worker.save_as(doc, payload["out_path"], payload.get("kind", "odt"))
+                    return {"edited": True, "action": act, "out_path": payload["out_path"]}
                 if action == "export_pdf":
                     uno_worker.save_as(doc, payload["out_path"], "pdf")
                     return {"exported": True, "out_path": payload["out_path"]}
@@ -145,6 +163,20 @@ def apply_theme(source_path: pathlib.Path | str, out_path: pathlib.Path | str, t
             "path": str(pathlib.Path(source_path).resolve()),
             "out_path": str(pathlib.Path(out_path).resolve()),
             "theme": theme,
+            "kind": kind,
+        }
+    )
+
+
+def execute_edit_plan(source_path: pathlib.Path | str, out_path: pathlib.Path | str, plan: dict, kind: str = "odt") -> dict:
+    return _run_worker(
+        {
+            "action": "execute_edit_plan",
+            "host": settings.UNO_HOST,
+            "port": settings.UNO_PORT,
+            "path": str(pathlib.Path(source_path).resolve()),
+            "out_path": str(pathlib.Path(out_path).resolve()),
+            "plan": plan,
             "kind": kind,
         }
     )

@@ -218,6 +218,26 @@ def main():
             apply_theme_to_doc(doc, req["theme"])
             save_as(doc, req["out_path"], req.get("kind", "odt"))
             result = {"themed": True, "out_path": req["out_path"]}
+        elif action == "execute_edit_plan":
+            plan = req["plan"]
+            act = plan["action"]
+            if act == "replace_paragraph":
+                replace_paragraph(doc, int(plan.get("paragraph_index", 0)), plan.get("expected_old", ""), plan.get("new_text", ""))
+            elif act == "append_paragraph":
+                from com.sun.star.text.ControlCharacter import PARAGRAPH_BREAK
+                cursor = doc.Text.createTextCursor()
+                cursor.gotoEnd(False)
+                doc.Text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+                doc.Text.insertString(cursor, plan.get("new_text", ""), False)
+            elif act == "find_replace":
+                desc = doc.createReplaceDescriptor()
+                desc.SearchString = plan.get("find_text", "")
+                desc.ReplaceString = plan.get("replace_text", "")
+                doc.replaceAll(desc)
+            else:
+                raise ValueError(f"Unsupported edit action: {act}")
+            save_as(doc, req["out_path"], req.get("kind", "odt"))
+            result = {"edited": True, "action": act, "out_path": req["out_path"]}
         elif action == "export_pdf":
             save_as(doc, req["out_path"], "pdf")
             result = {"exported": True, "out_path": req["out_path"]}

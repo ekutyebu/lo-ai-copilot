@@ -535,7 +535,17 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         smgr = ctx.ServiceManager
         toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
 
-        # Create embedded UnoControlDialog inside parent_win (never a top-level popup)
+        # Create embedded child container window inside parent_win (never a separate popup)
+        from com.sun.star.awt import Rectangle, WindowAttribute
+        desc = WindowDescriptor()
+        desc.Type = SIMPLE
+        desc.WindowServiceName = "window"
+        desc.Parent = parent_win
+        desc.ParentIndex = -1
+        desc.Bounds = Rectangle(0, 0, 320, 620)
+        desc.WindowAttributes = WindowAttribute.SHOW
+        child_win = toolkit.createWindow(desc)
+
         dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
         dlg_model.Width = 170
         dlg_model.Height = 310
@@ -543,8 +553,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         dlg_model.DesktopAsParent = False
 
         cfg = _load_cfg()
-        _add_ctrl(dlg_model, "FixedText", "lblStatus", 4, 4, 162, 10, {"Label": f"● {cfg['ollama_model']} • Local-First", "TextColor": 0x1B6AC9})
-        _add_ctrl(dlg_model, "ListBox", "cmbMode", 4, 16, 76, 13, {"Dropdown": True, "StringItemList": ("auto", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,)})
+        _add_ctrl(dlg_model, "FixedText", "lblStatus", 4, 4, 162, 10, {"Label": f"● {cfg['ollama_model']} • Human Approval", "TextColor": 0x1B6AC9})
+        _add_ctrl(dlg_model, "ListBox", "cmbMode", 4, 16, 76, 13, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,)})
         _add_ctrl(dlg_model, "Button", "btnHist", 84, 16, 38, 13, {"Label": "History"})
         _add_ctrl(dlg_model, "Button", "btnCfg", 126, 16, 40, 13, {"Label": "Config"})
 
@@ -565,19 +575,19 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 "ReadOnly": True,
                 "VScroll": True,
                 "BackgroundColor": 0xFFFFFF,
-                "Text": "AI Copilot (Docked)\n[1] Plan -> [2] Review -> [3] UNO Apply\n\nUse '+ Proposal' or '+ Theme' above.",
+                "Text": "✦ AI Copilot (Docked)\n[1] Plan -> [2] Grant Permission -> [3] Apply\n\nAsk to edit this doc, build a doc, or create a theme.",
             },
         )
-        _add_ctrl(dlg_model, "Button", "btnApprove", 4, 243, 106, 15, {"Label": "✓ Approve & Execute", "Enabled": False, "BackgroundColor": 0x18A303, "TextColor": 0xFFFFFF})
+        _add_ctrl(dlg_model, "Button", "btnApprove", 4, 243, 106, 15, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x18A303, "TextColor": 0xFFFFFF})
         _add_ctrl(dlg_model, "Button", "btnReject", 114, 243, 52, 15, {"Label": "Dismiss", "Enabled": False})
         _add_ctrl(dlg_model, "Edit", "txtInput", 4, 262, 118, 36, {"MultiLine": True, "BackgroundColor": 0xFFFFFF, "Text": ""})
         _add_ctrl(dlg_model, "Button", "btnSend", 126, 262, 40, 36, {"Label": "Ask ▸", "DefaultButton": True, "BackgroundColor": 0x1B6AC9, "TextColor": 0xFFFFFF})
 
         ctrl = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
         ctrl.setModel(dlg_model)
-        ctrl.createPeer(toolkit, parent_win)
+        ctrl.createPeer(toolkit, child_win)
         ctrl.setVisible(True)
-        self.window = ctrl
+        self.window = child_win
 
         txt_log = ctrl.getControl("txtLog")
         txt_in = ctrl.getControl("txtInput")

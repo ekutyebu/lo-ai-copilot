@@ -3,11 +3,12 @@ import time
 import httpx
 from pydantic import ValidationError
 
-from app.schemas import AISuggestionPayload, DocumentPlan, ThemeSpec
+from app.schemas import AISuggestionPayload, DocumentPlan, EditActionPlan, ThemeSpec
 
 SCHEMA = AISuggestionPayload.model_json_schema()
 DOC_PLAN_SCHEMA = DocumentPlan.model_json_schema()
 THEME_SCHEMA = ThemeSpec.model_json_schema()
+EDIT_PLAN_SCHEMA = EditActionPlan.model_json_schema()
 
 SYSTEM_PROMPT = (
     "You are a document editing assistant. Return ONLY JSON with the keys "
@@ -95,6 +96,18 @@ async def propose_theme(url: str, model: str, prompt: str) -> tuple[ThemeSpec, i
         "Use valid 6-digit hex colors like #1E3A8A and standard fonts like Liberation Sans or Liberation Serif."
     )
     return await _structured_chat(url, model, sys_msg, f"Theme request:\n{prompt}", THEME_SCHEMA, ThemeSpec)
+
+
+async def propose_edit_action(url: str, model: str, instruction: str, paragraphs: list[dict]) -> tuple[EditActionPlan, int]:
+    preview = "\n".join(f"[{p['index']}] {p['text'][:300]}" for p in paragraphs[:15])
+    sys_msg = (
+        "You are a safe LibreOffice document editing assistant. Return ONLY JSON matching the schema. "
+        "Allowed actions: 'replace_paragraph' (set paragraph_index, expected_old exact match, new_text), "
+        "'append_paragraph' (set new_text), or 'find_replace' (set find_text, replace_text). "
+        "Never output commands or macros."
+    )
+    user_msg = f"Document paragraphs:\n{preview}\n\nUser request:\n{instruction}"
+    return await _structured_chat(url, model, sys_msg, user_msg, EDIT_PLAN_SCHEMA, EditActionPlan)
 
 
 async def chat_reply(url: str, model: str, message: str) -> str:

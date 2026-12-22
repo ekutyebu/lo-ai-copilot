@@ -13,6 +13,7 @@ from app.schemas import (
     CopilotSettingsUpdate,
     DocumentOut,
     DocumentPlan,
+    EditActionPlan,
     ThemePresetOut,
     ThemeSpec,
 )
@@ -147,6 +148,60 @@ def apply_theme_to_document(
     return doc
 
 
+@router.post("/documents/{doc_id}/execute-plan", response_model=DocumentOut)
+def execute_approved_edit_plan(
+    doc_id: str,
+    plan: EditActionPlan,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    doc = get_owned_document(doc_id, current_user, db)
+    cur_ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
+    if not cur_ver:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document version not found")
+
+    next_no = max((v.version_no for v in doc.versions), default=0) + 1
+    next_path = safe_path(settings.WORKSPACE_DIR, doc.owner_id, doc.id, next_no, doc.format)
+    try:
+        uno_adapter.execute_edit_plan(
+            cur_ver.file_path,
+            next_path,
+            plan.model_dump(),
+            kind=doc.format if doc.format in {"odt", "docx"} else "odt",
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"UNO edit plan failed: {exc}")
+
+    digest = sha256_of(next_path)
+    new_ver = DocumentVersion(
+        document_id=doc.id,
+        version_no=next_no,
+        file_path=str(next_path),
+        sha256=digest,
+        created_by=current_user.id,
+        reason=f"copilot_edit:{plan.action}",
+    )
+    db.add(new_ver)
+    db.flush()
+    doc.current_version_id = new_ver.id
+
+    db.add(
+        ChatMessage(
+            user_id=current_user.id,
+            document_id=doc.id,
+            version_id=new_ver.id,
+            role="system",
+            intent="edit_doc",
+            content=f"Permission granted & applied '{plan.summary}' -> v{next_no}.",
+            payload_json={"version_no": next_no, "sha256": digest},
+        )
+    )
+    log_audit(db, actor_id=current_user.id, action="copilot.edit_plan_executed", document_id=doc.id, details={"action": plan.action, "version_no": next_no})
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
 @router.post("/chat", response_model=ChatMessageOut)
 async def copilot_chat(
     payload: ChatTurnRequest,
@@ -162,6 +217,8 @@ async def copilot_chat(
             intent = "create_theme"
         elif any(k in low for k in ("create a document", "write a document", "generate a", "draft a", "build a", "proposal", "report", "letter", "agenda")):
             intent = "generate_doc"
+        elif payload.document_id and any(k in low for k in ("change", "edit", "replace", "update", "add ", "append", "rewrite", "fix", "make ")):
+            intent = "edit_doc"
         else:
             intent = "chat"
 
@@ -180,12 +237,19 @@ async def copilot_chat(
     try:
         if intent == "generate_doc":
             plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
-            reply = f"Proposed document blueprint: '{plan.title}' ({len(plan.blocks)} blocks). Review and click Approve & Build."
+            reply = f"Proposed document blueprint: '{plan.title}' ({len(plan.blocks)} blocks). Grant permission to build."
             extra = {"plan": plan.model_dump(), "latency_ms": ms}
         elif intent == "create_theme":
             theme, ms = await ollama_adapter.propose_theme(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
-            reply = f"Proposed theme '{theme.name}' ({theme.primary_color} / {theme.accent_color}, {theme.heading_font}). Click Save Theme to store it."
+            reply = f"Proposed theme '{theme.name}' ({theme.primary_color} / {theme.accent_color}, {theme.heading_font}). Grant permission to save."
             extra = {"theme": theme.model_dump(), "latency_ms": ms}
+        elif intent == "edit_doc" and payload.document_id:
+            doc = get_owned_document(payload.document_id, current_user, db)
+            ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
+            paragraphs = uno_adapter.list_paragraphs(ver.file_path)
+            edit_plan, ms = await ollama_adapter.propose_edit_action(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message, paragraphs)
+            reply = f"Proposed edit ({edit_plan.action}): {edit_plan.summary}. Grant permission to apply."
+            extra = {"edit_plan": edit_plan.model_dump(), "document_id": doc.id, "latency_ms": ms}
         else:
             reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
             extra = {}
@@ -256,6 +320,60 @@ def build_document_from_approved_plan(
         )
     )
     log_audit(db, actor_id=current_user.id, action="copilot.document_built", document_id=doc.id, details={"title": doc.title, "sha256": digest})
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+@router.post("/documents/{doc_id}/execute-plan", response_model=DocumentOut)
+def execute_approved_edit_plan(
+    doc_id: str,
+    plan: EditActionPlan,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    doc = get_owned_document(doc_id, current_user, db)
+    cur_ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
+    if not cur_ver:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document version not found")
+
+    next_no = max((v.version_no for v in doc.versions), default=0) + 1
+    next_path = safe_path(settings.WORKSPACE_DIR, doc.owner_id, doc.id, next_no, doc.format)
+    try:
+        uno_adapter.execute_edit_plan(
+            cur_ver.file_path,
+            next_path,
+            plan.model_dump(),
+            kind=doc.format if doc.format in {"odt", "docx"} else "odt",
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"UNO edit plan failed: {exc}")
+
+    digest = sha256_of(next_path)
+    new_ver = DocumentVersion(
+        document_id=doc.id,
+        version_no=next_no,
+        file_path=str(next_path),
+        sha256=digest,
+        created_by=current_user.id,
+        reason=f"copilot_edit:{plan.action}",
+    )
+    db.add(new_ver)
+    db.flush()
+    doc.current_version_id = new_ver.id
+
+    db.add(
+        ChatMessage(
+            user_id=current_user.id,
+            document_id=doc.id,
+            version_id=new_ver.id,
+            role="system",
+            intent="edit_doc",
+            content=f"Permission granted & applied '{plan.summary}' -> v{next_no}.",
+            payload_json={"version_no": next_no, "sha256": digest},
+        )
+    )
+    log_audit(db, actor_id=current_user.id, action="copilot.edit_plan_executed", document_id=doc.id, details={"action": plan.action, "version_no": next_no})
     db.commit()
     db.refresh(doc)
     return doc

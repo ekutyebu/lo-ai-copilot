@@ -5,39 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LibreOffice AI Copilot</title>
   <style>
-    /* LibreOffice-harmonized neutral light theme with Antigravity agentic accents */
-    :root { --bg: #f3f4f6; --card: #ffffff; --border: #d1d5db; --text: #111827; --muted: #6b7280; --accent: #1b6ac9; --ok: #18a303; --bad: #dc2626; }
-    * { box-sizing: border-box; }
+    /* Square-edge Antigravity style harmonized with LibreOffice neutral colors */
+    :root { --bg: #f3f4f6; --card: #ffffff; --border: #cbd5e1; --text: #111827; --muted: #64748b; --accent: #1b6ac9; --ok: #18a303; --bad: #dc2626; }
+    * { box-sizing: border-box; border-radius: 2px !important; }
     body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
     .container { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .card { background: var(--card); border: 1px solid var(--border); padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
     h1, h2, h3 { margin-top: 0; }
     .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    input, textarea, select, button { font: inherit; border-radius: 6px; border: 1px solid var(--border); padding: 8px 12px; background: #ffffff; color: var(--text); }
+    input, textarea, select, button { font: inherit; border: 1px solid var(--border); padding: 8px 12px; background: #ffffff; color: var(--text); }
     button { cursor: pointer; background: var(--accent); color: #ffffff; font-weight: 600; border: none; }
     button.ok { background: var(--ok); color: #ffffff; }
     button.bad { background: var(--bad); color: #ffffff; }
-    button.sec { background: #e5e7eb; color: #111827; }
-    .para { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; cursor: pointer; background: #fafafa; }
+    button.sec { background: #e2e8f0; color: #0f172a; }
+    .para { padding: 8px 10px; border: 1px solid var(--border); margin-bottom: 6px; cursor: pointer; background: #fafafa; }
     .para.active { border-color: var(--accent); background: #eff6ff; }
-    .diff-box { white-space: pre-wrap; padding: 12px; border-radius: 6px; border: 1px solid var(--border); background: #f9fafb; min-height: 90px; }
+    .diff-box { white-space: pre-wrap; padding: 12px; border: 1px solid var(--border); background: #f8fafc; min-height: 90px; }
     .muted { color: var(--muted); font-size: 0.9rem; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; background: #e5e7eb; color: #111827; }
-    #status { padding: 8px 12px; border-radius: 6px; background: #ffffff; border: 1px solid var(--border); }
-    /* Floating bottom-right Copilot icon & Antigravity-style chat drawer */
-    #copilotFab { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: #ffffff; font-size: 22px; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(27,106,201,0.38); z-index: 1000; border: none; cursor: pointer; }
-    #copilotDrawer { position: fixed; right: 24px; bottom: 90px; width: 420px; max-width: calc(100vw - 32px); height: 560px; max-height: 76vh; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 36px rgba(0,0,0,0.18); display: none; flex-direction: column; z-index: 1000; overflow: hidden; }
+    .badge { display: inline-block; padding: 2px 8px; font-size: 0.8rem; background: #e2e8f0; color: #0f172a; border: 1px solid var(--border); }
+    #status { padding: 8px 12px; background: #ffffff; border: 1px solid var(--border); }
+    /* Square-edge floating bottom-right Copilot icon & Antigravity-style chat drawer */
+    #copilotFab { position: fixed; right: 20px; bottom: 20px; width: 48px; height: 48px; background: var(--accent); color: #ffffff; font-size: 20px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(27,106,201,0.35); z-index: 1000; border: 1px solid #1557a8; cursor: pointer; }
+    #copilotDrawer { position: fixed; right: 20px; bottom: 76px; width: 430px; max-width: calc(100vw - 32px); height: 570px; max-height: 78vh; background: var(--card); border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0,0,0,0.18); display: none; flex-direction: column; z-index: 1000; overflow: hidden; }
     #copilotDrawer.open { display: flex; }
-    .drawer-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #f8fafc; }
-    .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #f9fafb; }
-    .msg { padding: 10px 12px; border-radius: 8px; font-size: 0.91rem; line-height: 1.45; white-space: pre-wrap; }
+    .drawer-head { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #f8fafc; }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #f8fafc; }
+    .msg { padding: 10px 12px; font-size: 0.91rem; line-height: 1.45; white-space: pre-wrap; }
     .msg.user { align-self: flex-end; background: var(--accent); color: #ffffff; max-width: 85%; }
-    .msg.assistant { align-self: flex-start; background: #ffffff; border: 1px solid var(--border); max-width: 94%; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
-    .msg.system { align-self: center; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 0.85rem; }
-    .step-pill { display: inline-block; padding: 2px 7px; margin: 2px 4px 2px 0; border-radius: 4px; background: #eff6ff; color: #1d4ed8; font-size: 0.78rem; border: 1px solid #bfdbfe; }
+    .msg.assistant { align-self: flex-start; background: #ffffff; border: 1px solid var(--border); max-width: 96%; }
+    .msg.system { align-self: center; background: #ecfdf5; border: 1px solid #86efac; color: #065f46; font-size: 0.85rem; width: 100%; }
+    .step-pill { display: inline-block; padding: 2px 7px; margin: 2px 4px 2px 0; background: #eff6ff; color: #1d4ed8; font-size: 0.78rem; border: 1px solid #bfdbfe; }
     .drawer-foot { padding: 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; background: #ffffff; }
-    .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+    .swatch { display: inline-block; width: 14px; height: 14px; vertical-align: middle; margin-right: 4px; }
   </style>
 </head>
 <body>
@@ -394,9 +394,17 @@
       if (m.payload_json && m.payload_json.theme) {
         const btn = document.createElement("button");
         btn.className = "ok";
-        btn.style.cssText = "display:block;margin-top:8px;padding:4px 10px;font-size:0.82rem;";
-        btn.textContent = "Approve & Save Theme";
+        btn.style.cssText = "display:block;margin-top:8px;padding:5px 10px;font-size:0.82rem;";
+        btn.textContent = "✓ Grant Permission & Save Theme";
         btn.onclick = () => saveThemeSpec(m.payload_json.theme);
+        div.appendChild(btn);
+      }
+      if (m.payload_json && m.payload_json.edit_plan) {
+        const btn = document.createElement("button");
+        btn.className = "ok";
+        btn.style.cssText = "display:block;margin-top:8px;padding:5px 10px;font-size:0.82rem;";
+        btn.textContent = "✓ Grant Permission & Apply Edit (UNO)";
+        btn.onclick = () => executeEditPlan(m.payload_json.document_id, m.payload_json.edit_plan);
         div.appendChild(btn);
       }
       box.appendChild(div);
@@ -439,6 +447,15 @@
       if (!r.ok) return setStatus(`Save theme failed: ${data.detail}`);
       appendChatMsg({ role: "system", content: `Saved theme '${data.name}'.` });
       await loadThemes();
+    }
+
+    async function executeEditPlan(docId, editPlan) {
+      const r = await fetch(`/api/v1/copilot/documents/${docId}/execute-plan`, { method: "POST", headers: headers(), body: JSON.stringify(editPlan) });
+      const data = await r.json();
+      if (!r.ok) return appendChatMsg({ role: "system", content: `Edit failed: ${data.detail}` });
+      appendChatMsg({ role: "system", content: `✓ Applied edit! Created new version.` });
+      await refreshVersions();
+      await loadParagraphs();
     }
 
     async function loadHistory() {
