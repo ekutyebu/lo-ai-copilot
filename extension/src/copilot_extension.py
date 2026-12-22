@@ -8,9 +8,8 @@ import urllib.request
 import uno
 import unohelper
 from com.sun.star.awt import MessageBoxButtons as MSG_BUTTONS
-from com.sun.star.awt import WindowDescriptor, XActionListener
+from com.sun.star.awt import XActionListener, XWindowListener
 from com.sun.star.awt.MessageBoxType import INFOBOX, QUERYBOX, WARNINGBOX
-from com.sun.star.awt.WindowClass import SIMPLE
 from com.sun.star.frame import XDispatch, XDispatchProvider
 from com.sun.star.lang import XInitialization, XServiceInfo
 from com.sun.star.ui import LayoutSize, XSidebarPanel, XToolPanel, XUIElement, XUIElementFactory
@@ -520,8 +519,28 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
             text_range.setString(suggested)
 
 
+class _ResizeListener(unohelper.Base, XWindowListener):
+    def __init__(self, fn):
+        self.fn = fn
+
+    def windowResized(self, ev):
+        self.fn(ev.Width, ev.Height)
+
+    def windowMoved(self, ev):
+        pass
+
+    def windowShown(self, ev):
+        pass
+
+    def windowHidden(self, ev):
+        pass
+
+    def disposing(self, ev):
+        pass
+
+
 class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
-    """Embedded LibreOffice Sidebar panel (no separate popup window)."""
+    """Embedded LibreOffice Sidebar panel using UnoControlContainer directly on parent_win."""
 
     def __init__(self, ctx, frame, parent_win, resource_url):
         self.ctx = ctx
@@ -531,45 +550,50 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         self.Type = TOOLPANEL
         self._last_plan = None
         self._last_theme = None
+        self._last_edit_plan = None
 
         smgr = ctx.ServiceManager
         toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
 
-        # Create embedded child container window inside parent_win (never a separate popup)
-        from com.sun.star.awt import Rectangle, WindowAttribute
-        desc = WindowDescriptor()
-        desc.Type = SIMPLE
-        desc.WindowServiceName = "window"
-        desc.Parent = parent_win
-        desc.ParentIndex = -1
-        desc.Bounds = Rectangle(0, 0, 320, 620)
-        desc.WindowAttributes = WindowAttribute.SHOW
-        child_win = toolkit.createWindow(desc)
+        cont = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainer", ctx)
+        cont_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainerModel", ctx)
+        cont_model.BackgroundColor = 0xF5F6F8
+        cont.setModel(cont_model)
+        cont.createPeer(toolkit, parent_win)
+        ps = parent_win.getPosSize()
+        w = max(280, ps.Width or 320)
+        h = max(480, ps.Height or 560)
+        cont.setPosSize(0, 0, w, h, 15)
+        cont.setVisible(True)
+        self.window = cont
 
-        dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
-        dlg_model.Width = 170
-        dlg_model.Height = 310
-        dlg_model.BackgroundColor = 0xF5F6F8
-        dlg_model.DesktopAsParent = False
+        def make_ctrl(kind, name, x, y, cw, ch, props):
+            c = smgr.createInstanceWithContext(f"com.sun.star.awt.UnoControl{kind}", ctx)
+            m = smgr.createInstanceWithContext(f"com.sun.star.awt.UnoControl{kind}Model", ctx)
+            for k, v in props.items():
+                setattr(m, k, v)
+            c.setModel(m)
+            cont.addControl(name, c)
+            c.setPosSize(x, y, cw, ch, 15)
+            return c
 
         cfg = _load_cfg()
-        _add_ctrl(dlg_model, "FixedText", "lblStatus", 4, 4, 162, 10, {"Label": f"● {cfg['ollama_model']} • Human Approval", "TextColor": 0x1B6AC9})
-        _add_ctrl(dlg_model, "ListBox", "cmbMode", 4, 16, 76, 13, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,)})
-        _add_ctrl(dlg_model, "Button", "btnHist", 84, 16, 38, 13, {"Label": "History"})
-        _add_ctrl(dlg_model, "Button", "btnCfg", 126, 16, 40, 13, {"Label": "Config"})
+        make_ctrl("FixedText", "lblStatus", 8, 8, w - 16, 18, {"Label": f"● {cfg['ollama_model']} • Human Approval", "TextColor": 0x1B6AC9})
+        cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 30, 120, 24, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,)})
+        btn_hist = make_ctrl("Button", "btnHist", 134, 30, 68, 24, {"Label": "History"})
+        btn_cfg = make_ctrl("Button", "btnCfg", 208, 30, 68, 24, {"Label": "Config"})
 
-        _add_ctrl(dlg_model, "Button", "btnChipDoc", 4, 32, 52, 13, {"Label": "+ Proposal"})
-        _add_ctrl(dlg_model, "Button", "btnChipTheme", 60, 32, 50, 13, {"Label": "+ Theme"})
-        _add_ctrl(dlg_model, "Button", "btnChipProof", 114, 32, 52, 13, {"Label": "Proofread"})
+        btn_doc = make_ctrl("Button", "btnChipDoc", 8, 60, 86, 24, {"Label": "+ Proposal"})
+        btn_theme = make_ctrl("Button", "btnChipTheme", 100, 60, 84, 24, {"Label": "+ Theme"})
+        btn_proof = make_ctrl("Button", "btnChipProof", 190, 60, 86, 24, {"Label": "Proofread"})
 
-        _add_ctrl(
-            dlg_model,
+        txt_log = make_ctrl(
             "Edit",
             "txtLog",
-            4,
-            49,
-            162,
-            190,
+            8,
+            92,
+            w - 16,
+            max(180, h - 224),
             {
                 "MultiLine": True,
                 "ReadOnly": True,
@@ -578,31 +602,32 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 "Text": "✦ AI Copilot (Docked)\n[1] Plan -> [2] Grant Permission -> [3] Apply\n\nAsk to edit this doc, build a doc, or create a theme.",
             },
         )
-        _add_ctrl(dlg_model, "Button", "btnApprove", 4, 243, 106, 15, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x18A303, "TextColor": 0xFFFFFF})
-        _add_ctrl(dlg_model, "Button", "btnReject", 114, 243, 52, 15, {"Label": "Dismiss", "Enabled": False})
-        _add_ctrl(dlg_model, "Edit", "txtInput", 4, 262, 118, 36, {"MultiLine": True, "BackgroundColor": 0xFFFFFF, "Text": ""})
-        _add_ctrl(dlg_model, "Button", "btnSend", 126, 262, 40, 36, {"Label": "Ask ▸", "DefaultButton": True, "BackgroundColor": 0x1B6AC9, "TextColor": 0xFFFFFF})
+        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x18A303, "TextColor": 0xFFFFFF})
+        btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False})
+        txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "BackgroundColor": 0xFFFFFF, "Text": ""})
+        btn_send = make_ctrl("Button", "btnSend", w - 78, h - 88, 70, 68, {"Label": "Ask ▸", "DefaultButton": True, "BackgroundColor": 0x1B6AC9, "TextColor": 0xFFFFFF})
 
-        ctrl = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
-        ctrl.setModel(dlg_model)
-        ctrl.createPeer(toolkit, child_win)
-        ctrl.setVisible(True)
-        self.window = child_win
+        def on_resize(nw, nh):
+            nw = max(260, nw)
+            nh = max(380, nh)
+            cont.setPosSize(0, 0, nw, nh, 15)
+            txt_log.setPosSize(8, 92, nw - 16, max(120, nh - 224), 15)
+            btn_approve.setPosSize(8, nh - 124, 184, 28, 15)
+            btn_reject.setPosSize(198, nh - 124, 78, 28, 15)
+            txt_in.setPosSize(8, nh - 88, nw - 92, 68, 15)
+            btn_send.setPosSize(nw - 78, nh - 88, 70, 68, 15)
 
-        txt_log = ctrl.getControl("txtLog")
-        txt_in = ctrl.getControl("txtInput")
-        cmb_mode = ctrl.getControl("cmbMode")
-        btn_approve = ctrl.getControl("btnApprove")
-        btn_reject = ctrl.getControl("btnReject")
+        parent_win.addWindowListener(_ResizeListener(on_resize))
 
         def append_block(block):
             cur = txt_log.getText()
             txt_log.setText((cur + "\n\n" + block).strip())
 
-        def set_pending(plan, theme):
+        def set_pending(plan, theme, edit_plan=None):
             self._last_plan = plan
             self._last_theme = theme
-            has_pending = bool(plan or theme)
+            self._last_edit_plan = edit_plan
+            has_pending = bool(plan or theme or edit_plan)
             btn_approve.setEnable(has_pending)
             btn_reject.setEnable(has_pending)
 
@@ -620,6 +645,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 extra = res.get("payload_json") or {}
                 plan = extra.get("plan")
                 theme = extra.get("theme")
+                edit_plan = extra.get("edit_plan")
                 lines = [f"✦ COPILOT\n{res['content']}"]
                 if plan:
                     for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
@@ -627,7 +653,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 elif theme:
                     lines.append(f"Theme: {theme.get('primary_color')} / {theme.get('accent_color')}")
                 append_block("\n".join(lines))
-                set_pending(plan, theme)
+                set_pending(plan, theme, edit_plan)
             except Exception as exc:
                 append_block(f"⚠ ERROR\n{exc}")
 
@@ -640,18 +666,18 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
                     file_path = doc_res["versions"][0]["file_path"]
                     append_block(f"✓ Built '{doc_res['title']}' (v1.odt)")
-                    set_pending(None, None)
+                    set_pending(None, None, None)
                     desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
                     desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
                     t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
                     append_block(f"✓ Saved theme '{t_res['name']}'")
-                    set_pending(None, None)
+                    set_pending(None, None, None)
             except Exception as exc:
                 append_block(f"⚠ APPROVE ERROR\n{exc}")
 
         def on_reject():
-            set_pending(None, None)
+            set_pending(None, None, None)
             append_block("✕ Proposal dismissed.")
 
         def on_history():
@@ -668,13 +694,6 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             h.frame = frame
             h._open_settings_dialog()
 
-        ctrl.getControl("btnSend").addActionListener(_ClickListener(on_send))
-        btn_approve.addActionListener(_ClickListener(on_approve))
-        btn_reject.addActionListener(_ClickListener(on_reject))
-        ctrl.getControl("btnHist").addActionListener(_ClickListener(on_history))
-        ctrl.getControl("btnCfg").addActionListener(_ClickListener(on_cfg))
-        ctrl.getControl("btnChipDoc").addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
-        ctrl.getControl("btnChipTheme").addActionListener(_ClickListener(lambda: txt_in.setText("Create an Executive Blue & Slate LibreOffice theme")))
         def on_proof():
             c = _load_cfg()
             try:
@@ -697,7 +716,14 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             except Exception as exc:
                 append_block(f"⚠ LanguageTool error: {exc}")
 
-        ctrl.getControl("btnChipProof").addActionListener(_ClickListener(on_proof))
+        btn_send.addActionListener(_ClickListener(on_send))
+        btn_approve.addActionListener(_ClickListener(on_approve))
+        btn_reject.addActionListener(_ClickListener(on_reject))
+        btn_hist.addActionListener(_ClickListener(on_history))
+        btn_cfg.addActionListener(_ClickListener(on_cfg))
+        btn_doc.addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
+        btn_theme.addActionListener(_ClickListener(lambda: txt_in.setText("Create an Executive Blue & Slate LibreOffice theme")))
+        btn_proof.addActionListener(_ClickListener(on_proof))
 
     def getRealInterface(self):
         return self
