@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment & Secrets
+.env
+
+# Workspace & Local Tools (uploaded docs, LibreOffice profile, LanguageTool binaries)
+workspace/
+tools/
+dist/
+*.oxt
+
+# IDE
+.vscode/
+.idea/
