@@ -8,13 +8,18 @@ import urllib.request
 import uno
 import unohelper
 from com.sun.star.awt import MessageBoxButtons as MSG_BUTTONS
-from com.sun.star.awt import XActionListener
+from com.sun.star.awt import WindowDescriptor, XActionListener
 from com.sun.star.awt.MessageBoxType import INFOBOX, QUERYBOX, WARNINGBOX
+from com.sun.star.awt.WindowClass import SIMPLE
 from com.sun.star.frame import XDispatch, XDispatchProvider
 from com.sun.star.lang import XInitialization, XServiceInfo
+from com.sun.star.ui import LayoutSize, XSidebarPanel, XToolPanel, XUIElement, XUIElementFactory
+from com.sun.star.ui.UIElementType import TOOLPANEL
 
 IMPLEMENTATION_NAME = "org.group11.loaicopilot.CopilotHandler"
 SERVICES = ("com.sun.star.frame.ProtocolHandler",)
+SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
+SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
 
 DEFAULT_CONFIG = {
@@ -139,6 +144,16 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
         if not self.frame:
             return
         if url.Path == "chat":
+            try:
+                sb = self.frame.getController().getSidebar()
+                sb.setVisible(True)
+                sb.showDecks(True)
+                decks = sb.getDecks()
+                if decks.hasByName("CopilotDeck"):
+                    decks.getByName("CopilotDeck").activate(True)
+                    return
+            except Exception:
+                pass
             self._open_chat_dialog()
             return
         if url.Path == "settings":
@@ -493,5 +508,215 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
             text_range.setString(suggested)
 
 
+class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
+    """Embedded LibreOffice Sidebar panel (no separate popup window)."""
+
+    def __init__(self, ctx, frame, parent_win, resource_url):
+        self.ctx = ctx
+        self.frame = frame
+        self.ResourceURL = resource_url
+        self.Frame = frame
+        self.Type = TOOLPANEL
+        self._last_plan = None
+        self._last_theme = None
+
+        smgr = ctx.ServiceManager
+        toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
+
+        # Create embedded UnoControlDialog inside parent_win
+        dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
+        dlg_model.Width = 170
+        dlg_model.Height = 310
+        dlg_model.BackgroundColor = 0xF5F6F8
+
+        cfg = _load_cfg()
+        _add_ctrl(dlg_model, "FixedText", "lblStatus", 4, 4, 162, 10, {"Label": f"● {cfg['ollama_model']} • Local-First", "TextColor": 0x1B6AC9})
+        _add_ctrl(dlg_model, "ListBox", "cmbMode", 4, 16, 76, 13, {"Dropdown": True, "StringItemList": ("auto", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,)})
+        _add_ctrl(dlg_model, "Button", "btnHist", 84, 16, 38, 13, {"Label": "History"})
+        _add_ctrl(dlg_model, "Button", "btnCfg", 126, 16, 40, 13, {"Label": "Config"})
+
+        _add_ctrl(dlg_model, "Button", "btnChipDoc", 4, 32, 52, 13, {"Label": "+ Proposal"})
+        _add_ctrl(dlg_model, "Button", "btnChipTheme", 60, 32, 50, 13, {"Label": "+ Theme"})
+        _add_ctrl(dlg_model, "Button", "btnChipProof", 114, 32, 52, 13, {"Label": "Proofread"})
+
+        _add_ctrl(
+            dlg_model,
+            "Edit",
+            "txtLog",
+            4,
+            49,
+            162,
+            190,
+            {
+                "MultiLine": True,
+                "ReadOnly": True,
+                "VScroll": True,
+                "BackgroundColor": 0xFFFFFF,
+                "Text": "AI Copilot (Docked)\n[1] Plan -> [2] Review -> [3] UNO Apply\n\nUse '+ Proposal' or '+ Theme' above.",
+            },
+        )
+        _add_ctrl(dlg_model, "Button", "btnApprove", 4, 243, 106, 15, {"Label": "✓ Approve & Execute", "Enabled": False, "BackgroundColor": 0x18A303, "TextColor": 0xFFFFFF})
+        _add_ctrl(dlg_model, "Button", "btnReject", 114, 243, 52, 15, {"Label": "Dismiss", "Enabled": False})
+        _add_ctrl(dlg_model, "Edit", "txtInput", 4, 262, 118, 36, {"MultiLine": True, "BackgroundColor": 0xFFFFFF, "Text": ""})
+        _add_ctrl(dlg_model, "Button", "btnSend", 126, 262, 40, 36, {"Label": "Ask ▸", "DefaultButton": True, "BackgroundColor": 0x1B6AC9, "TextColor": 0xFFFFFF})
+
+        ctrl = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
+        ctrl.setModel(dlg_model)
+        ctrl.createPeer(toolkit, parent_win)
+        ctrl.setVisible(True)
+        self.window = ctrl
+
+        txt_log = ctrl.getControl("txtLog")
+        txt_in = ctrl.getControl("txtInput")
+        cmb_mode = ctrl.getControl("cmbMode")
+        btn_approve = ctrl.getControl("btnApprove")
+        btn_reject = ctrl.getControl("btnReject")
+
+        def append_block(block):
+            cur = txt_log.getText()
+            txt_log.setText((cur + "\n\n" + block).strip())
+
+        def set_pending(plan, theme):
+            self._last_plan = plan
+            self._last_theme = theme
+            has_pending = bool(plan or theme)
+            btn_approve.setEnable(has_pending)
+            btn_reject.setEnable(has_pending)
+
+        def on_send():
+            msg = txt_in.getText().strip()
+            if not msg:
+                return
+            txt_in.setText("")
+            c = _load_cfg()
+            mode = cmb_mode.getSelectedItem() or "auto"
+            append_block(f"▶ YOU ({mode})\n{msg}")
+            try:
+                tok = _login_token(c)
+                res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
+                extra = res.get("payload_json") or {}
+                plan = extra.get("plan")
+                theme = extra.get("theme")
+                lines = [f"✦ COPILOT\n{res['content']}"]
+                if plan:
+                    for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
+                        lines.append(f"  {idx}. [{b.get('type')}] {(b.get('text') or '')[:36]}")
+                elif theme:
+                    lines.append(f"Theme: {theme.get('primary_color')} / {theme.get('accent_color')}")
+                append_block("\n".join(lines))
+                set_pending(plan, theme)
+            except Exception as exc:
+                append_block(f"⚠ ERROR\n{exc}")
+
+        def on_approve():
+            c = _load_cfg()
+            try:
+                tok = _login_token(c)
+                base = c["api_url"].rstrip("/")
+                if self._last_plan:
+                    doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
+                    file_path = doc_res["versions"][0]["file_path"]
+                    append_block(f"✓ Built '{doc_res['title']}' (v1.odt)")
+                    set_pending(None, None)
+                    desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
+                    desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
+                elif self._last_theme:
+                    t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
+                    append_block(f"✓ Saved theme '{t_res['name']}'")
+                    set_pending(None, None)
+            except Exception as exc:
+                append_block(f"⚠ APPROVE ERROR\n{exc}")
+
+        def on_reject():
+            set_pending(None, None)
+            append_block("✕ Proposal dismissed.")
+
+        def on_history():
+            c = _load_cfg()
+            try:
+                tok = _login_token(c)
+                msgs = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/history", method="GET", token=tok)
+                txt_log.setText("\n\n".join(f"{'▶' if m['role']=='user' else '✦'} {m['content']}" for m in msgs[-10:]) or "No history yet.")
+            except Exception as exc:
+                append_block(f"⚠ HISTORY ERROR\n{exc}")
+
+        def on_cfg():
+            h = CopilotHandler(ctx)
+            h.frame = frame
+            h._open_settings_dialog()
+
+        ctrl.getControl("btnSend").addActionListener(_ClickListener(on_send))
+        btn_approve.addActionListener(_ClickListener(on_approve))
+        btn_reject.addActionListener(_ClickListener(on_reject))
+        ctrl.getControl("btnHist").addActionListener(_ClickListener(on_history))
+        ctrl.getControl("btnCfg").addActionListener(_ClickListener(on_cfg))
+        ctrl.getControl("btnChipDoc").addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
+        ctrl.getControl("btnChipTheme").addActionListener(_ClickListener(lambda: txt_in.setText("Create an Executive Blue & Slate LibreOffice theme")))
+        def on_proof():
+            c = _load_cfg()
+            try:
+                controller = frame.getController()
+                sel = controller.getSelection() if controller else None
+                text = sel.getByIndex(0).getString().strip() if sel and sel.getCount() > 0 else ""
+                if not text:
+                    append_block("⚠ Select text in the document first.")
+                    return
+                res = _http_form(f"{c['languagetool_url'].rstrip('/')}/v2/check", {"text": text, "language": "en-US"})
+                matches = res.get("matches", [])
+                if not matches:
+                    append_block("✓ LanguageTool: No grammar issues found.")
+                    return
+                out = ["✦ LanguageTool Matches:"]
+                for m in matches[:5]:
+                    reps = ", ".join(r["value"] for r in m.get("replacements", [])[:3]) or "none"
+                    out.append(f"  - {m['message']} (Try: {reps})")
+                append_block("\n".join(out))
+            except Exception as exc:
+                append_block(f"⚠ LanguageTool error: {exc}")
+
+        ctrl.getControl("btnChipProof").addActionListener(_ClickListener(on_proof))
+
+    def getRealInterface(self):
+        return self
+
+    @property
+    def Window(self):
+        return self.window
+
+    def createAccessible(self, parent):
+        return parent
+
+    def getHeightForWidth(self, width):
+        return LayoutSize(480, 560, 520)
+
+    def getMinimalWidth(self):
+        return 260
+
+
+class CopilotSidebarFactory(unohelper.Base, XServiceInfo, XUIElementFactory):
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def getImplementationName(self):
+        return SIDEBAR_FACTORY_NAME
+
+    def supportsService(self, name):
+        return name in SIDEBAR_FACTORY_SERVICES
+
+    def getSupportedServiceNames(self):
+        return SIDEBAR_FACTORY_SERVICES
+
+    def createUIElement(self, resource_url, args):
+        frame = None
+        parent_win = None
+        for prop in args:
+            if prop.Name == "Frame":
+                frame = prop.Value
+            elif prop.Name == "ParentWindow":
+                parent_win = prop.Value
+        return CopilotSidebarPanel(self.ctx, frame, parent_win, resource_url)
+
+
 g_ImplementationHelper = unohelper.ImplementationHelper()
 g_ImplementationHelper.addImplementation(CopilotHandler, IMPLEMENTATION_NAME, SERVICES)
+g_ImplementationHelper.addImplementation(CopilotSidebarFactory, SIDEBAR_FACTORY_NAME, SIDEBAR_FACTORY_SERVICES)
