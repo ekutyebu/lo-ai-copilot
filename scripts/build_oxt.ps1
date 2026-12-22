@@ -3,7 +3,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $extDir = Join-Path $root "extension"
 $distDir = Join-Path $root "dist"
-$outOxt = Join-Path $distDir "lo-ai-copilot-1.0.0.oxt"
+$outOxt = Join-Path $distDir "lo-ai-copilot-2.0.0.oxt"
 
 if (!(Test-Path $distDir)) {
     New-Item -ItemType Directory -Path $distDir | Out-Null

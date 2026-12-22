@@ -16,12 +16,23 @@
           <value>com.sun.star.text.TextDocument</value>
         </prop>
         <node oor:name="Submenu">
+          <node oor:name="m0" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string">
+              <value>org.group11.loaicopilot:chat</value>
+            </prop>
+            <prop oor:name="Title" oor:type="xs:string">
+              <value xml:lang="en">Open AI Copilot Chat</value>
+            </prop>
+            <prop oor:name="Target" oor:type="xs:string">
+              <value>_self</value>
+            </prop>
+          </node>
           <node oor:name="m1" oor:op="replace">
             <prop oor:name="URL" oor:type="xs:string">
               <value>org.group11.loaicopilot:rewrite</value>
             </prop>
             <prop oor:name="Title" oor:type="xs:string">
-              <value xml:lang="en">Suggest AI Rewrite (Human Approval)</value>
+              <value xml:lang="en">Suggest AI Rewrite (Selection)</value>
             </prop>
             <prop oor:name="Target" oor:type="xs:string">
               <value>_self</value>
@@ -32,7 +43,18 @@
               <value>org.group11.loaicopilot:proofread</value>
             </prop>
             <prop oor:name="Title" oor:type="xs:string">
-              <value xml:lang="en">Proofread Selection (Local LanguageTool)</value>
+              <value xml:lang="en">Proofread Selection (LanguageTool)</value>
+            </prop>
+            <prop oor:name="Target" oor:type="xs:string">
+              <value>_self</value>
+            </prop>
+          </node>
+          <node oor:name="m3" oor:op="replace">
+            <prop oor:name="URL" oor:type="xs:string">
+              <value>org.group11.loaicopilot:settings</value>
+            </prop>
+            <prop oor:name="Title" oor:type="xs:string">
+              <value xml:lang="en">Settings &amp; Configuration...</value>
             </prop>
             <prop oor:name="Target" oor:type="xs:string">
               <value>_self</value>
@@ -43,6 +65,23 @@
     </node>
     <node oor:name="OfficeToolBar">
       <node oor:name="org.group11.loaicopilot.ToolBar" oor:op="replace">
+        <prop oor:name="Title" oor:type="xs:string">
+          <value xml:lang="en">AI Copilot</value>
+        </prop>
+        <node oor:name="t0" oor:op="replace">
+          <prop oor:name="URL" oor:type="xs:string">
+            <value>org.group11.loaicopilot:chat</value>
+          </prop>
+          <prop oor:name="Title" oor:type="xs:string">
+            <value xml:lang="en">AI Copilot</value>
+          </prop>
+          <prop oor:name="Target" oor:type="xs:string">
+            <value>_self</value>
+          </prop>
+          <prop oor:name="Context" oor:type="xs:string">
+            <value>com.sun.star.text.TextDocument</value>
+          </prop>
+        </node>
         <node oor:name="t1" oor:op="replace">
           <prop oor:name="URL" oor:type="xs:string">
             <value>org.group11.loaicopilot:rewrite</value>
@@ -69,6 +108,21 @@
           </prop>
           <prop oor:name="Context" oor:type="xs:string">
             <value>com.sun.star.text.TextDocument</value>
+          </prop>
+        </node>
+      </node>
+    </node>
+    <node oor:name="Images">
+      <node oor:name="org.group11.loaicopilot.img.chat" oor:op="replace">
+        <prop oor:name="URL" oor:type="xs:string">
+          <value>org.group11.loaicopilot:chat</value>
+        </prop>
+        <node oor:name="UserDefinedImages">
+          <prop oor:name="ImageSmallURL" oor:type="xs:string">
+            <value>%origin%/icons/copilot_16.png</value>
+          </prop>
+          <prop oor:name="ImageBigURL" oor:type="xs:string">
+            <value>%origin%/icons/copilot_26.png</value>
           </prop>
         </node>
       </node>
