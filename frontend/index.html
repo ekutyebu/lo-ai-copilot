@@ -5,36 +5,38 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LibreOffice AI Copilot</title>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --bad: #ef4444; }
+    /* LibreOffice-harmonized neutral light theme with Antigravity agentic accents */
+    :root { --bg: #f3f4f6; --card: #ffffff; --border: #d1d5db; --text: #111827; --muted: #6b7280; --accent: #1b6ac9; --ok: #18a303; --bad: #dc2626; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
     .container { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
     h1, h2, h3 { margin-top: 0; }
     .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    input, textarea, select, button { font: inherit; border-radius: 6px; border: 1px solid var(--border); padding: 8px 12px; background: #0f172a; color: var(--text); }
-    button { cursor: pointer; background: var(--accent); color: #0f172a; font-weight: 600; border: none; }
-    button.ok { background: var(--ok); }
-    button.bad { background: var(--bad); color: white; }
-    button.sec { background: #334155; color: var(--text); }
-    .para { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; cursor: pointer; }
-    .para.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.1); }
-    .diff-box { white-space: pre-wrap; padding: 12px; border-radius: 6px; border: 1px solid var(--border); background: #0b1220; min-height: 90px; }
+    input, textarea, select, button { font: inherit; border-radius: 6px; border: 1px solid var(--border); padding: 8px 12px; background: #ffffff; color: var(--text); }
+    button { cursor: pointer; background: var(--accent); color: #ffffff; font-weight: 600; border: none; }
+    button.ok { background: var(--ok); color: #ffffff; }
+    button.bad { background: var(--bad); color: #ffffff; }
+    button.sec { background: #e5e7eb; color: #111827; }
+    .para { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; cursor: pointer; background: #fafafa; }
+    .para.active { border-color: var(--accent); background: #eff6ff; }
+    .diff-box { white-space: pre-wrap; padding: 12px; border-radius: 6px; border: 1px solid var(--border); background: #f9fafb; min-height: 90px; }
     .muted { color: var(--muted); font-size: 0.9rem; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; background: #334155; }
-    #status { padding: 8px 12px; border-radius: 6px; background: #0b1220; border: 1px solid var(--border); }
-    /* Floating bottom-right Copilot icon & chat drawer */
-    #copilotFab { position: fixed; right: 24px; bottom: 24px; width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: #0f172a; font-size: 24px; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 25px rgba(0,0,0,0.45); z-index: 1000; border: none; cursor: pointer; }
-    #copilotDrawer { position: fixed; right: 24px; bottom: 92px; width: 410px; max-width: calc(100vw - 32px); height: 540px; max-height: 75vh; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,0.55); display: none; flex-direction: column; z-index: 1000; overflow: hidden; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; background: #e5e7eb; color: #111827; }
+    #status { padding: 8px 12px; border-radius: 6px; background: #ffffff; border: 1px solid var(--border); }
+    /* Floating bottom-right Copilot icon & Antigravity-style chat drawer */
+    #copilotFab { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: #ffffff; font-size: 22px; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 22px rgba(27,106,201,0.38); z-index: 1000; border: none; cursor: pointer; }
+    #copilotDrawer { position: fixed; right: 24px; bottom: 90px; width: 420px; max-width: calc(100vw - 32px); height: 560px; max-height: 76vh; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 14px 36px rgba(0,0,0,0.18); display: none; flex-direction: column; z-index: 1000; overflow: hidden; }
     #copilotDrawer.open { display: flex; }
-    .drawer-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #0f172a; }
-    .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .msg { padding: 9px 12px; border-radius: 8px; font-size: 0.92rem; line-height: 1.4; white-space: pre-wrap; }
-    .msg.user { align-self: flex-end; background: #0284c7; color: white; max-width: 85%; }
-    .msg.assistant { align-self: flex-start; background: #0f172a; border: 1px solid var(--border); max-width: 92%; }
-    .msg.system { align-self: center; background: #14532d; color: #dcfce7; font-size: 0.85rem; }
-    .drawer-foot { padding: 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; background: #0f172a; }
+    .drawer-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #f8fafc; }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #f9fafb; }
+    .msg { padding: 10px 12px; border-radius: 8px; font-size: 0.91rem; line-height: 1.45; white-space: pre-wrap; }
+    .msg.user { align-self: flex-end; background: var(--accent); color: #ffffff; max-width: 85%; }
+    .msg.assistant { align-self: flex-start; background: #ffffff; border: 1px solid var(--border); max-width: 94%; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .msg.system { align-self: center; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 0.85rem; }
+    .step-pill { display: inline-block; padding: 2px 7px; margin: 2px 4px 2px 0; border-radius: 4px; background: #eff6ff; color: #1d4ed8; font-size: 0.78rem; border: 1px solid #bfdbfe; }
+    .drawer-foot { padding: 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; background: #ffffff; }
     .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
   </style>
 </head>
@@ -373,10 +375,19 @@
       div.className = `msg ${m.role}`;
       div.textContent = m.content;
       if (m.payload_json && m.payload_json.plan) {
+        const stepsDiv = document.createElement("div");
+        stepsDiv.style.marginTop = "6px";
+        (m.payload_json.plan.blocks || []).slice(0, 6).forEach((b, idx) => {
+          const pill = document.createElement("span");
+          pill.className = "step-pill";
+          pill.textContent = `${idx + 1}. ${b.type}`;
+          stepsDiv.appendChild(pill);
+        });
+        div.appendChild(stepsDiv);
         const btn = document.createElement("button");
         btn.className = "ok";
-        btn.style.cssText = "display:block;margin-top:8px;padding:4px 10px;font-size:0.82rem;";
-        btn.textContent = "Approve & Build Document (UNO)";
+        btn.style.cssText = "display:block;margin-top:8px;padding:5px 10px;font-size:0.82rem;";
+        btn.textContent = "✓ Approve & Build Document (UNO)";
         btn.onclick = () => buildFromPlan(m.payload_json.plan);
         div.appendChild(btn);
       }

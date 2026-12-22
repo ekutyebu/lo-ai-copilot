@@ -170,43 +170,100 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
         cfg = _load_cfg()
         smgr = self.ctx.ServiceManager
         dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", self.ctx)
-        dlg_w, dlg_h = 240, 220
+        dlg_w, dlg_h = 264, 248
         dlg_model.Width = dlg_w
         dlg_model.Height = dlg_h
-        dlg_model.Title = "AI Copilot Chat (Local-First)"
+        dlg_model.Title = "AI Copilot — LibreOffice Agent"
+        dlg_model.BackgroundColor = 0xF5F6F8  # LibreOffice-native light neutral surface
 
-        _add_ctrl(dlg_model, "FixedText", "lblMode", 8, 6, 40, 12, {"Label": "Mode:"})
+        # Top status & mode bar (Antigravity-style compact header)
+        _add_ctrl(
+            dlg_model,
+            "FixedText",
+            "lblStatus",
+            8,
+            6,
+            156,
+            11,
+            {"Label": f"● Local ({cfg['ollama_model']}) • Human Approval", "TextColor": 0x1B6AC9},
+        )
+        _add_ctrl(dlg_model, "Button", "btnHist", 168, 4, 42, 13, {"Label": "History"})
+        _add_ctrl(dlg_model, "Button", "btnCfg", 214, 4, 42, 13, {"Label": "Settings"})
+
+        # Mode + Quick Action Chips (Antigravity-style)
         _add_ctrl(
             dlg_model,
             "ListBox",
             "cmbMode",
-            50,
-            5,
-            85,
-            14,
+            8,
+            20,
+            72,
+            13,
             {"Dropdown": True, "StringItemList": ("auto", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,)},
         )
-        _add_ctrl(dlg_model, "Button", "btnHist", 142, 5, 42, 14, {"Label": "History"})
-        _add_ctrl(dlg_model, "Button", "btnCfg", 188, 5, 44, 14, {"Label": "Settings"})
+        _add_ctrl(dlg_model, "Button", "btnChipDoc", 84, 20, 56, 13, {"Label": "+ Proposal"})
+        _add_ctrl(dlg_model, "Button", "btnChipTheme", 144, 20, 54, 13, {"Label": "+ Theme"})
+        _add_ctrl(dlg_model, "Button", "btnChipProof", 202, 20, 54, 13, {"Label": "Proofread"})
 
+        # Structured conversation + plan/steps area
         _add_ctrl(
             dlg_model,
             "Edit",
             "txtLog",
             8,
-            24,
-            224,
-            132,
+            38,
+            248,
+            142,
             {
                 "MultiLine": True,
                 "ReadOnly": True,
                 "VScroll": True,
-                "Text": "Ask Copilot to build a styled document, create a new theme, or answer a question.",
+                "BackgroundColor": 0xFFFFFF,
+                "Text": (
+                    "AI Copilot (Local-First)\n"
+                    "----------------------------------------\n"
+                    "Describe a document, theme, or edit.\n"
+                    "  [1] Plan / Propose  ->  [2] Your Review  ->  [3] UNO Apply\n\n"
+                    "Try '+ Proposal' or '+ Theme' above to start."
+                ),
             },
         )
-        _add_ctrl(dlg_model, "Button", "btnApprove", 8, 160, 118, 15, {"Label": "Approve & Apply/Build", "Enabled": False})
-        _add_ctrl(dlg_model, "Edit", "txtInput", 8, 180, 174, 30, {"MultiLine": True, "Text": ""})
-        _add_ctrl(dlg_model, "Button", "btnSend", 186, 180, 46, 30, {"Label": "Send", "DefaultButton": True})
+
+        # Approval & action bar
+        _add_ctrl(
+            dlg_model,
+            "Button",
+            "btnApprove",
+            8,
+            184,
+            140,
+            15,
+            {"Label": "✓ Approve & Execute Plan", "Enabled": False, "BackgroundColor": 0x18A303, "TextColor": 0xFFFFFF},
+        )
+        _add_ctrl(dlg_model, "Button", "btnClear", 152, 184, 50, 15, {"Label": "Clear"})
+        _add_ctrl(dlg_model, "Button", "btnReject", 206, 184, 50, 15, {"Label": "Dismiss", "Enabled": False})
+
+        # Bottom composer
+        _add_ctrl(
+            dlg_model,
+            "Edit",
+            "txtInput",
+            8,
+            204,
+            198,
+            34,
+            {"MultiLine": True, "BackgroundColor": 0xFFFFFF, "Text": ""},
+        )
+        _add_ctrl(
+            dlg_model,
+            "Button",
+            "btnSend",
+            210,
+            204,
+            46,
+            34,
+            {"Label": "Ask ▸", "DefaultButton": True, "BackgroundColor": 0x1B6AC9, "TextColor": 0xFFFFFF},
+        )
 
         dlg = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", self.ctx)
         dlg.setModel(dlg_model)
@@ -219,7 +276,7 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
             dlg_rect = dlg.getPosSize()
             px = max(12, win_rect.Width - dlg_rect.Width - 24)
             py = max(40, win_rect.Height - dlg_rect.Height - 48)
-            dlg.setPosSize(px, py, dlg_rect.Width, dlg_rect.Height, 3)  # 3 = X + Y
+            dlg.setPosSize(px, py, dlg_rect.Width, dlg_rect.Height, 3)
         except Exception:
             pass
 
@@ -227,10 +284,18 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
         txt_in = dlg.getControl("txtInput")
         cmb_mode = dlg.getControl("cmbMode")
         btn_approve = dlg.getControl("btnApprove")
+        btn_reject = dlg.getControl("btnReject")
 
-        def append_line(line):
+        def append_block(block):
             cur = txt_log.getText()
-            txt_log.setText((cur + "\n\n" + line).strip())
+            txt_log.setText((cur + "\n\n" + block).strip())
+
+        def set_pending(plan, theme):
+            self._last_plan = plan
+            self._last_theme = theme
+            has_pending = bool(plan or theme)
+            btn_approve.setEnable(has_pending)
+            btn_reject.setEnable(has_pending)
 
         def on_send():
             msg = txt_in.getText().strip()
@@ -238,7 +303,7 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
                 return
             txt_in.setText("")
             mode = cmb_mode.getSelectedItem() or "auto"
-            append_line(f"You: {msg}")
+            append_block(f"▶ YOU ({mode})\n{msg}")
             try:
                 tok = _login_token(cfg)
                 res = _http_json(
@@ -247,13 +312,26 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
                     method="POST",
                     token=tok,
                 )
-                append_line(f"Copilot: {res['content']}")
                 extra = res.get("payload_json") or {}
-                self._last_plan = extra.get("plan")
-                self._last_theme = extra.get("theme")
-                btn_approve.setEnable(bool(self._last_plan or self._last_theme))
+                plan = extra.get("plan")
+                theme = extra.get("theme")
+                lines = [f"✦ COPILOT\n{res['content']}"]
+                if plan:
+                    lines.append("Steps / Blocks:")
+                    for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
+                        label = b.get("text") or f"{b.get('type')} ({len(b.get('rows', b.get('items', [])))} items)"
+                        lines.append(f"  {idx}. [{b.get('type')}] {label[:48]}")
+                    lines.append("-> Click '✓ Approve & Execute Plan' to build.")
+                elif theme:
+                    lines.append(
+                        f"Theme Spec: {theme.get('primary_color')} / {theme.get('accent_color')} | "
+                        f"{theme.get('heading_font')} ({theme.get('heading_size_pt')}pt)"
+                    )
+                    lines.append("-> Click '✓ Approve & Execute Plan' to save.")
+                append_block("\n".join(lines))
+                set_pending(plan, theme)
             except Exception as exc:
-                append_line(f"[Error] {exc}")
+                append_block(f"⚠ ERROR\n{exc}")
 
         def on_approve():
             try:
@@ -262,36 +340,57 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
                 if self._last_plan:
                     doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
                     file_path = doc_res["versions"][0]["file_path"]
-                    append_line(f"[Approved] Built '{doc_res['title']}' at {file_path}")
-                    self._last_plan = None
-                    btn_approve.setEnable(False)
-                    # Open the newly built ODT in LibreOffice
+                    append_block(f"✓ EXECUTED\nBuilt '{doc_res['title']}' (v1.odt)\nOpening in LibreOffice...")
+                    set_pending(None, None)
                     desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", self.ctx)
                     desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
                     t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
-                    append_line(f"[Approved] Saved theme '{t_res['name']}'")
-                    self._last_theme = None
-                    btn_approve.setEnable(False)
+                    append_block(f"✓ EXECUTED\nSaved theme '{t_res['name']}'.")
+                    set_pending(None, None)
             except Exception as exc:
-                append_line(f"[Approve Error] {exc}")
+                append_block(f"⚠ APPROVE ERROR\n{exc}")
+
+        def on_reject():
+            set_pending(None, None)
+            append_block("✕ DISMISSED\nProposal discarded. Document unchanged.")
 
         def on_history():
             try:
                 tok = _login_token(cfg)
                 msgs = _http_json(f"{cfg['api_url'].rstrip('/')}/api/v1/copilot/history", method="GET", token=tok)
-                lines = [f"[{m['role']}] {m['content']}" for m in msgs[-10:]]
+                lines = [f"{'▶ YOU' if m['role']=='user' else '✦ COPILOT'}: {m['content']}" for m in msgs[-10:]]
                 txt_log.setText("\n\n".join(lines) or "No history yet.")
             except Exception as exc:
-                append_line(f"[History Error] {exc}")
+                append_block(f"⚠ HISTORY ERROR\n{exc}")
 
-        def on_cfg():
-            self._open_settings_dialog()
+        def on_chip_doc():
+            txt_in.setText("Create a 1-page project proposal with an executive summary and budget table")
+
+        def on_chip_theme():
+            txt_in.setText("Create a clean Executive Blue & Slate LibreOffice theme")
+
+        def on_chip_proof():
+            controller = self.frame.getController()
+            sel = controller.getSelection() if controller else None
+            text = sel.getByIndex(0).getString().strip() if sel and sel.getCount() > 0 else ""
+            if not text:
+                append_block("⚠ Select text in the document first to proofread.")
+                return
+            self._handle_proofread(text)
+
+        def on_clear():
+            txt_log.setText("Chat cleared. Ready for your next instruction.")
 
         dlg.getControl("btnSend").addActionListener(_ClickListener(on_send))
         btn_approve.addActionListener(_ClickListener(on_approve))
+        btn_reject.addActionListener(_ClickListener(on_reject))
         dlg.getControl("btnHist").addActionListener(_ClickListener(on_history))
-        dlg.getControl("btnCfg").addActionListener(_ClickListener(on_cfg))
+        dlg.getControl("btnCfg").addActionListener(_ClickListener(self._open_settings_dialog))
+        dlg.getControl("btnChipDoc").addActionListener(_ClickListener(on_chip_doc))
+        dlg.getControl("btnChipTheme").addActionListener(_ClickListener(on_chip_theme))
+        dlg.getControl("btnChipProof").addActionListener(_ClickListener(on_chip_proof))
+        dlg.getControl("btnClear").addActionListener(_ClickListener(on_clear))
         dlg.execute()
         dlg.dispose()
 
