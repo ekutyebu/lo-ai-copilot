@@ -127,3 +127,73 @@ class ParagraphsResponse(BaseModel):
     version_no: int
     paragraphs: list[ParagraphOut]
     extra: dict[str, Any] | None = None
+
+
+class DocumentBlock(BaseModel):
+    type: Literal["heading_1", "heading_2", "paragraph", "bullet_list", "table"]
+    text: str = ""
+    items: list[str] = []
+    rows: list[list[str]] = []
+
+
+class DocumentPlan(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    theme_name: str = "Modern Slate"
+    add_page_numbers: bool = True
+    blocks: list[DocumentBlock] = Field(min_length=1)
+
+
+class ThemeSpec(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = ""
+    primary_color: str = "#1E3A8A"
+    accent_color: str = "#0EA5E9"
+    heading_font: str = "Liberation Sans"
+    body_font: str = "Liberation Serif"
+    heading_size_pt: int = Field(default=16, ge=10, le=36)
+    body_size_pt: int = Field(default=11, ge=8, le=20)
+    line_spacing_pct: int = Field(default=115, ge=100, le=200)
+
+
+class ThemePresetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    owner_id: str
+    name: str
+    description: str
+    spec_json: dict[str, Any]
+    created_at: datetime
+
+
+class ChatTurnRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    document_id: str | None = None
+    mode: Literal["auto", "generate_doc", "create_theme", "chat"] = "auto"
+
+
+class ChatMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    role: str
+    intent: str
+    content: str
+    payload_json: dict[str, Any]
+    document_id: str | None
+    version_id: str | None
+    created_at: datetime
+
+
+class CopilotSettingsOut(BaseModel):
+    ollama_url: str
+    ollama_model: str
+    languagetool_url: str
+    uno_host: str
+    uno_port: int
+
+
+class CopilotSettingsUpdate(BaseModel):
+    ollama_model: str | None = Field(default=None, min_length=1, max_length=120)
+    ollama_url: str | None = None
+    languagetool_url: str | None = None
