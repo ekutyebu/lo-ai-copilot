@@ -557,7 +557,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
         cont = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainer", ctx)
         cont_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainerModel", ctx)
-        cont_model.BackgroundColor = 0xF5F6F8
+        cont_model.BackgroundColor = 0x0B0C0E  # Antigravity obsidian dark background
         cont.setModel(cont_model)
         cont.createPeer(toolkit, parent_win)
         ps = parent_win.getPosSize()
@@ -578,14 +578,15 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             return c
 
         cfg = _load_cfg()
-        make_ctrl("FixedText", "lblStatus", 8, 8, w - 16, 18, {"Label": f"● {cfg['ollama_model']} • Human Approval", "TextColor": 0x1B6AC9})
-        cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 30, 120, 24, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,)})
-        btn_hist = make_ctrl("Button", "btnHist", 134, 30, 68, 24, {"Label": "History"})
-        btn_cfg = make_ctrl("Button", "btnCfg", 208, 30, 68, 24, {"Label": "Config"})
+        make_ctrl("FixedText", "lblStatus", 8, 8, w - 92, 18, {"Label": f"✦ {cfg['ollama_model']} • Copilot", "TextColor": 0xECEEF2})
+        btn_web = make_ctrl("Button", "btnWeb", w - 80, 6, 72, 20, {"Label": "Full UI ↗", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 30, 120, 24, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,), "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2})
+        btn_hist = make_ctrl("Button", "btnHist", 134, 30, 68, 24, {"Label": "History", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        btn_cfg = make_ctrl("Button", "btnCfg", 208, 30, 68, 24, {"Label": "Settings", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
 
-        btn_doc = make_ctrl("Button", "btnChipDoc", 8, 60, 86, 24, {"Label": "+ Proposal"})
-        btn_theme = make_ctrl("Button", "btnChipTheme", 100, 60, 84, 24, {"Label": "+ Theme"})
-        btn_proof = make_ctrl("Button", "btnChipProof", 190, 60, 86, 24, {"Label": "Proofread"})
+        btn_doc = make_ctrl("Button", "btnChipDoc", 8, 60, 86, 24, {"Label": "+ Proposal", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
+        btn_theme = make_ctrl("Button", "btnChipTheme", 100, 60, 84, 24, {"Label": "+ Theme", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
+        btn_proof = make_ctrl("Button", "btnChipProof", 190, 60, 86, 24, {"Label": "Proofread", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
 
         txt_log = make_ctrl(
             "Edit",
@@ -598,14 +599,15 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 "MultiLine": True,
                 "ReadOnly": True,
                 "VScroll": True,
-                "BackgroundColor": 0xFFFFFF,
-                "Text": "✦ AI Copilot (Docked)\n[1] Plan -> [2] Grant Permission -> [3] Apply\n\nAsk to edit this doc, build a doc, or create a theme.",
+                "BackgroundColor": 0x131417,
+                "TextColor": 0xECEEF2,
+                "Text": "✦ Antigravity Copilot (Local-First)\nWorked on: Ready • Human Approval Gate\n\nAsk anything, or click 'Full UI ↗' for the full web workspace.",
             },
         )
-        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x18A303, "TextColor": 0xFFFFFF})
-        btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False})
-        txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "BackgroundColor": 0xFFFFFF, "Text": ""})
-        btn_send = make_ctrl("Button", "btnSend", w - 78, h - 88, 70, 68, {"Label": "Ask ▸", "DefaultButton": True, "BackgroundColor": 0x1B6AC9, "TextColor": 0xFFFFFF})
+        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
+        btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
+        btn_send = make_ctrl("Button", "btnSend", w - 78, h - 88, 70, 68, {"Label": "↑ Send", "DefaultButton": True, "BackgroundColor": 0xFFFFFF, "TextColor": 0x0B0C0E})
 
         def on_resize(nw, nh):
             nw = max(260, nw)
@@ -716,6 +718,11 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             except Exception as exc:
                 append_block(f"⚠ LanguageTool error: {exc}")
 
+        def on_web():
+            import webbrowser
+            webbrowser.open(_load_cfg()["api_url"])
+
+        btn_web.addActionListener(_ClickListener(on_web))
         btn_send.addActionListener(_ClickListener(on_send))
         btn_approve.addActionListener(_ClickListener(on_approve))
         btn_reject.addActionListener(_ClickListener(on_reject))

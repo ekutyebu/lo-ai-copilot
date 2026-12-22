@@ -5,165 +5,225 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LibreOffice AI Copilot</title>
   <style>
-    /* Square-edge Antigravity style harmonized with LibreOffice neutral colors */
-    :root { --bg: #f3f4f6; --card: #ffffff; --border: #cbd5e1; --text: #111827; --muted: #64748b; --accent: #1b6ac9; --ok: #18a303; --bad: #dc2626; }
-    * { box-sizing: border-box; border-radius: 2px !important; }
-    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
-    .container { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
-    .card { background: var(--card); border: 1px solid var(--border); padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
-    h1, h2, h3 { margin-top: 0; }
-    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    input, textarea, select, button { font: inherit; border: 1px solid var(--border); padding: 8px 12px; background: #ffffff; color: var(--text); }
-    button { cursor: pointer; background: var(--accent); color: #ffffff; font-weight: 600; border: none; }
-    button.ok { background: var(--ok); color: #ffffff; }
-    button.bad { background: var(--bad); color: #ffffff; }
-    button.sec { background: #e2e8f0; color: #0f172a; }
-    .para { padding: 8px 10px; border: 1px solid var(--border); margin-bottom: 6px; cursor: pointer; background: #fafafa; }
-    .para.active { border-color: var(--accent); background: #eff6ff; }
-    .diff-box { white-space: pre-wrap; padding: 12px; border: 1px solid var(--border); background: #f8fafc; min-height: 90px; }
-    .muted { color: var(--muted); font-size: 0.9rem; }
-    .badge { display: inline-block; padding: 2px 8px; font-size: 0.8rem; background: #e2e8f0; color: #0f172a; border: 1px solid var(--border); }
-    #status { padding: 8px 12px; background: #ffffff; border: 1px solid var(--border); }
-    /* Square-edge floating bottom-right Copilot icon & Antigravity-style chat drawer */
-    #copilotFab { position: fixed; right: 20px; bottom: 20px; width: 48px; height: 48px; background: var(--accent); color: #ffffff; font-size: 20px; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 18px rgba(27,106,201,0.35); z-index: 1000; border: 1px solid #1557a8; cursor: pointer; }
-    #copilotDrawer { position: fixed; right: 20px; bottom: 76px; width: 430px; max-width: calc(100vw - 32px); height: 570px; max-height: 78vh; background: var(--card); border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(0,0,0,0.18); display: none; flex-direction: column; z-index: 1000; overflow: hidden; }
-    #copilotDrawer.open { display: flex; }
-    .drawer-head { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #f8fafc; }
-    .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #f8fafc; }
-    .msg { padding: 10px 12px; font-size: 0.91rem; line-height: 1.45; white-space: pre-wrap; }
-    .msg.user { align-self: flex-end; background: var(--accent); color: #ffffff; max-width: 85%; }
-    .msg.assistant { align-self: flex-start; background: #ffffff; border: 1px solid var(--border); max-width: 96%; }
-    .msg.system { align-self: center; background: #ecfdf5; border: 1px solid #86efac; color: #065f46; font-size: 0.85rem; width: 100%; }
-    .step-pill { display: inline-block; padding: 2px 7px; margin: 2px 4px 2px 0; background: #eff6ff; color: #1d4ed8; font-size: 0.78rem; border: 1px solid #bfdbfe; }
-    .drawer-foot { padding: 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; background: #ffffff; }
-    .swatch { display: inline-block; width: 14px; height: 14px; vertical-align: middle; margin-right: 4px; }
+    :root {
+      --bg: #0b0c0e;
+      --sidebar: #131417;
+      --surface: #18191d;
+      --surface-2: #1e1f24;
+      --border: #27282e;
+      --text: #eceef2;
+      --muted: #8b8f99;
+      --accent: #3b82f6;
+      --ok: #22c55e;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      overflow: hidden;
+    }
+    /* Left Antigravity-style Sidebar */
+    .sidebar {
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 0.95rem; padding: 4px 6px; }
+    .nav-btn {
+      width: 100%; text-align: left; background: transparent; color: var(--text);
+      border: 1px solid transparent; padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 0.88rem;
+    }
+    .nav-btn:hover { background: var(--surface-2); border-color: var(--border); }
+    .section-lbl { font-size: 0.75rem; color: var(--muted); padding: 8px 6px 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .doc-item {
+      padding: 7px 10px; border-radius: 6px; font-size: 0.85rem; color: var(--muted); cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .doc-item.active, .doc-item:hover { background: var(--surface-2); color: var(--text); }
+    .sidebar-foot { margin-top: auto; border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 6px; }
+
+    /* Main Antigravity Conversation Area */
+    .main { display: flex; flex-direction: column; height: 100vh; background: var(--bg); }
+    .topbar {
+      height: 46px; border-bottom: 1px solid var(--border); padding: 0 18px;
+      display: flex; align-items: center; justify-content: space-between; font-size: 0.88rem;
+    }
+    .pill-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;
+    }
+    .pill-btn:hover { border-color: #3f414a; }
+    .chat-scroll {
+      flex: 1; overflow-y: auto; padding: 24px 14% 120px; display: flex; flex-direction: column; gap: 18px;
+    }
+    .msg-user {
+      align-self: flex-end; background: var(--surface-2); border: 1px solid var(--border);
+      padding: 10px 16px; border-radius: 14px; max-width: 78%; font-size: 0.93rem; line-height: 1.45;
+    }
+    .msg-ai { align-self: flex-start; width: 100%; font-size: 0.94rem; line-height: 1.6; }
+    .worked-line { color: var(--muted); font-size: 0.82rem; margin-bottom: 8px; }
+    .review-card {
+      margin-top: 10px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .review-btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 0.82rem; font-weight: 600;
+    }
+    .review-btn.approve { background: #166534; border-color: #22c55e; color: #dcfce7; }
+    .step-chip {
+      display: inline-block; padding: 2px 8px; margin: 4px 6px 0 0; border-radius: 4px;
+      background: var(--surface-2); border: 1px solid var(--border); font-size: 0.78rem; color: #93c5fd;
+    }
+
+    /* Bottom Floating Antigravity Composer */
+    .composer-wrap { padding: 0 14% 18px; background: linear-gradient(transparent, var(--bg) 25%); }
+    .composer {
+      background: var(--surface); border: 1px solid #2e3038; border-radius: 14px;
+      padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.45);
+    }
+    .composer textarea {
+      width: 100%; background: transparent; border: none; outline: none; color: var(--text);
+      font: inherit; font-size: 0.94rem; resize: none; min-height: 40px; max-height: 140px;
+    }
+    .composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .composer-left { display: flex; align-items: center; gap: 8px; }
+    select, input {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 0.82rem;
+    }
+    .send-btn {
+      width: 32px; height: 32px; border-radius: 50%; border: none; background: #ffffff;
+      color: #0b0c0e; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    /* Modal for Settings / Upload / Diff / Versions */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: none;
+      align-items: center; justify-content: center; z-index: 200;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 560px; max-width: 94vw; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 18px; display: grid; gap: 12px; max-height: 85vh; overflow-y: auto;
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="card row" style="justify-content: space-between;">
-      <div>
-        <h1 style="margin-bottom:4px;">LibreOffice AI Copilot</h1>
-        <div class="muted">AI proposes. A human approves. Only then does UNO touch the file.</div>
-      </div>
-      <div id="authBadge" class="badge">Not signed in</div>
+  <aside class="sidebar">
+    <div class="brand">
+      <span>✦ AI Copilot</span>
+      <span id="authBadge" style="font-size:0.75rem;color:var(--muted);">Signed out</span>
     </div>
+    <button class="nav-btn" onclick="newChat()">+ New Conversation</button>
+    <button class="nav-btn" onclick="openModal('uploadModal')">↑ Import Document (.odt)</button>
+    <button class="nav-btn" onclick="openModal('versionsModal'); refreshVersions()">◷ Version History &amp; PDF</button>
+    <button class="nav-btn" onclick="proofreadDoc()">✓ Proofread (LanguageTool)</button>
 
-    <div id="status" class="muted">Ready. Sign in to start.</div>
+    <div class="section-lbl">Documents</div>
+    <div id="docList"><div class="doc-item">Sign in to load documents</div></div>
 
-    <!-- Login & Upload -->
-    <div class="grid-2">
-      <div class="card">
-        <h3>1. Sign In</h3>
-        <div class="row">
-          <input id="email" type="email" value="editor@copilot.local" placeholder="Email" />
-          <input id="password" type="password" value="EditorPass123!" placeholder="Password" />
-          <button onclick="login()">Login</button>
-        </div>
-      </div>
-      <div class="card">
-        <h3>2. Import Document (.odt, .docx, .ods, .odp)</h3>
-        <div class="row">
-          <input id="fileInput" type="file" accept=".odt,.docx,.ods,.odp" />
-          <button onclick="uploadDoc()">Upload</button>
-        </div>
-      </div>
+    <div class="section-lbl">Saved Themes</div>
+    <div id="themeList"><div class="doc-item">No saved themes</div></div>
+
+    <div class="sidebar-foot">
+      <button class="nav-btn" onclick="openModal('settingsModal'); loadSettings()">⚙ Settings &amp; Configuration</button>
+      <button class="nav-btn" onclick="openModal('loginModal')">🔑 Account Sign In</button>
     </div>
+  </aside>
 
-    <!-- Document & Paragraphs -->
-    <div class="card">
-      <div class="row" style="justify-content: space-between;">
-        <h3>3. Document Paragraphs <span id="docInfo" class="muted"></span></h3>
-        <div class="row">
-          <button class="sec" onclick="loadParagraphs()">Refresh Paragraphs</button>
-          <button class="sec" onclick="exportPdf()">Export PDF</button>
-        </div>
-      </div>
-      <div id="paragraphs" class="muted">Upload or select a document to view paragraphs.</div>
-    </div>
-
-    <!-- AI Suggest & Diff Approval -->
-    <div class="card">
-      <h3>4. Ask AI &amp; Diff Review</h3>
-      <div class="row" style="margin-bottom:10px;">
-        <input id="instruction" style="flex:1;" placeholder="e.g., Rewrite clearly and concisely (or try: run rm -rf)" />
-        <button onclick="askAI()">Ask AI</button>
-        <button class="sec" onclick="proofreadSelected()">Proofread (LanguageTool)</button>
-      </div>
-      <div class="grid-2">
-        <div>
-          <div class="muted">Original</div>
-          <div id="origBox" class="diff-box"></div>
-        </div>
-        <div>
-          <div class="muted">AI Suggestion <span id="sugStatus" class="badge"></span></div>
-          <div id="sugBox" class="diff-box"></div>
-          <div id="rationaleBox" class="muted" style="margin-top:6px;"></div>
-        </div>
-      </div>
-      <div class="row" style="margin-top:10px;">
-        <button class="ok" onclick="reviewChange('approve')">Approve</button>
-        <button class="bad" onclick="reviewChange('reject')">Reject</button>
-        <button onclick="applyChange()">Apply Approved Change (UNO)</button>
+  <main class="main">
+    <div class="topbar">
+      <div id="docTitle" style="color:var(--muted);">open_source / LibreOffice AI Copilot</div>
+      <div style="display:flex;gap:8px;">
+        <button class="pill-btn" onclick="loadHistory()">Load History</button>
+        <button class="pill-btn" onclick="exportPdf()">Export PDF</button>
       </div>
     </div>
 
-    <!-- Proofread & Versions -->
-    <div class="grid-2">
-      <div class="card">
-        <h3>5. LanguageTool Proofread Matches</h3>
-        <div id="matches" class="muted">No proofread run yet.</div>
-      </div>
-      <div class="card">
-        <h3>6. Version History</h3>
-        <div id="versions" class="muted">No versions loaded.</div>
+    <div id="chatScroll" class="chat-scroll">
+      <div class="msg-ai">
+        <div class="worked-line">✦ Local-First • Human Approval • Immutable Versioning</div>
+        Ask me to <b>create a styled document</b>, <b>design a new theme</b>, or <b>edit anything</b> in your active document. Every change waits for your explicit permission before UNO touches the file.
       </div>
     </div>
 
-    <!-- Settings & Configurations (kept accessible in main workspace) -->
-    <div class="card">
-      <div class="row" style="justify-content: space-between;">
-        <h3>7. AI Copilot Settings &amp; Configuration</h3>
-        <button class="sec" onclick="loadSettings()">Refresh Settings</button>
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea id="chatInput" placeholder="Ask anything, / for actions (e.g. 'Create a 1-page proposal with a budget table')" onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); sendChat();}"></textarea>
+        <div class="composer-bar">
+          <div class="composer-left">
+            <select id="chatMode">
+              <option value="auto">Auto Intent</option>
+              <option value="edit_doc">Edit Document</option>
+              <option value="generate_doc">Build Document</option>
+              <option value="create_theme">Create Theme</option>
+              <option value="chat">Chat</option>
+            </select>
+            <span id="modelLabel" style="font-size:0.8rem;color:var(--muted);">llama3.2:1b</span>
+          </div>
+          <button class="send-btn" title="Send" onclick="sendChat()">↑</button>
+        </div>
       </div>
-      <div class="row">
-        <label class="muted">Ollama Model <input id="cfgModel" value="llama3.2:1b" /></label>
-        <label class="muted">Ollama URL <input id="cfgOllamaUrl" value="http://localhost:11434" /></label>
-        <label class="muted">LanguageTool URL <input id="cfgLtUrl" value="http://localhost:8081" /></label>
-        <button onclick="saveSettings()">Save Config</button>
+    </div>
+  </main>
+
+  <!-- Login Modal -->
+  <div id="loginModal" class="modal-bg open">
+    <div class="modal">
+      <h3 style="margin:0;">Sign In to LibreOffice AI Copilot</h3>
+      <input id="email" type="email" value="editor@copilot.local" placeholder="Email" />
+      <input id="password" type="password" value="EditorPass123!" placeholder="Password" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="pill-btn" onclick="closeModal('loginModal')">Cancel</button>
+        <button class="review-btn approve" onclick="login()">Sign In</button>
       </div>
-      <div id="themeList" class="muted" style="margin-top:10px;">No saved themes yet. Ask the bottom-right Copilot to create one!</div>
     </div>
   </div>
 
-  <!-- Floating Bottom-Right Copilot Icon & Chat Drawer -->
-  <button id="copilotFab" title="Open AI Copilot Chat" onclick="toggleDrawer()">✦</button>
-  <div id="copilotDrawer">
-    <div class="drawer-head">
-      <div><strong>AI Copilot</strong> <span class="muted" style="font-size:0.8rem;">(Local-First)</span></div>
-      <div class="row" style="gap:6px;">
-        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="loadHistory()">History</button>
-        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="toggleDrawer()">✕</button>
+  <!-- Upload Modal -->
+  <div id="uploadModal" class="modal-bg">
+    <div class="modal">
+      <h3 style="margin:0;">Import Document (.odt, .docx, .ods, .odp)</h3>
+      <input id="fileInput" type="file" accept=".odt,.docx,.ods,.odp" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="pill-btn" onclick="closeModal('uploadModal')">Cancel</button>
+        <button class="review-btn approve" onclick="uploadDoc()">Upload</button>
       </div>
     </div>
-    <div id="chatMessages" class="drawer-body">
-      <div class="msg assistant">Describe a document to build, ask for a new theme, or ask a question. Everything stays local and requires your approval before writing.</div>
-    </div>
-    <div class="drawer-foot">
-      <div class="row" style="gap:6px;">
-        <select id="chatMode" style="padding:4px 8px;font-size:0.85rem;">
-          <option value="auto">Auto Intent</option>
-          <option value="generate_doc">Build Document</option>
-          <option value="create_theme">Create Theme</option>
-          <option value="chat">General Chat</option>
-        </select>
-        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="quickPrompt('Create a 1-page project proposal with a budget table')">Sample Proposal</button>
-        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="quickPrompt('Create an Executive Emerald theme')">Sample Theme</button>
+  </div>
+
+  <!-- Versions Modal -->
+  <div id="versionsModal" class="modal-bg">
+    <div class="modal">
+      <h3 style="margin:0;">Version History</h3>
+      <div id="versions" style="display:grid;gap:8px;font-size:0.88rem;color:var(--muted);">No document selected.</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="pill-btn" onclick="closeModal('versionsModal')">Close</button>
       </div>
-      <div class="row" style="gap:6px;">
-        <input id="chatInput" style="flex:1;" placeholder="Ask Copilot to build a doc or theme..." onkeydown="if(event.key==='Enter') sendChat()" />
-        <button onclick="sendChat()">Send</button>
+    </div>
+  </div>
+
+  <!-- Settings & Configuration Modal -->
+  <div id="settingsModal" class="modal-bg">
+    <div class="modal">
+      <h3 style="margin:0;">AI Copilot Settings &amp; Configuration</h3>
+      <label style="font-size:0.82rem;color:var(--muted);">Ollama Model <input id="cfgModel" style="width:100%;margin-top:4px;" value="llama3.2:1b" /></label>
+      <label style="font-size:0.82rem;color:var(--muted);">Ollama URL <input id="cfgOllamaUrl" style="width:100%;margin-top:4px;" value="http://localhost:11434" /></label>
+      <label style="font-size:0.82rem;color:var(--muted);">LanguageTool URL <input id="cfgLtUrl" style="width:100%;margin-top:4px;" value="http://localhost:8081" /></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="pill-btn" onclick="closeModal('settingsModal')">Close</button>
+        <button class="review-btn approve" onclick="saveSettings()">Save Configuration</button>
       </div>
     </div>
   </div>
@@ -171,152 +231,148 @@
   <script>
     let token = "";
     let currentDocId = "";
-    let selectedIdx = 0;
-    let selectedText = "";
-    let currentSuggestionId = "";
 
-    const setStatus = (msg) => { document.getElementById("status").textContent = msg; };
+    const openModal = (id) => document.getElementById(id).classList.add("open");
+    const closeModal = (id) => document.getElementById(id).classList.remove("open");
     const headers = () => ({ "Authorization": `Bearer ${token}`, "Content-Type": "application/json" });
+
+    function newChat() {
+      document.getElementById("chatScroll").innerHTML = "";
+      appendAI({ content: "Started a new conversation. Ask me to build a document, create a theme, or edit your active document.", payload_json: {} });
+    }
+
+    function appendUser(text) {
+      const box = document.getElementById("chatScroll");
+      const div = document.createElement("div");
+      div.className = "msg-user";
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function appendAI(m) {
+      const box = document.getElementById("chatScroll");
+      const div = document.createElement("div");
+      div.className = "msg-ai";
+      const extra = m.payload_json || {};
+      const ms = extra.latency_ms ? `Worked for ${(extra.latency_ms / 1000).toFixed(1)}s • ` : "";
+      div.innerHTML = `<div class="worked-line">✦ ${ms}Local Copilot</div><div>${m.content}</div>`;
+
+      if (extra.plan) {
+        const chips = document.createElement("div");
+        (extra.plan.blocks || []).slice(0, 6).forEach((b, i) => {
+          const s = document.createElement("span");
+          s.className = "step-chip";
+          s.textContent = `${i + 1}. ${b.type}`;
+          chips.appendChild(s);
+        });
+        div.appendChild(chips);
+        div.appendChild(makeReviewCard(`Document Blueprint: ${extra.plan.title}`, "✓ Grant Permission & Build", () => buildFromPlan(extra.plan)));
+      } else if (extra.theme) {
+        div.appendChild(makeReviewCard(`Theme: ${extra.theme.name} (${extra.theme.primary_color})`, "✓ Grant Permission & Save", () => saveThemeSpec(extra.theme)));
+      } else if (extra.edit_plan) {
+        div.appendChild(makeReviewCard(`Edit (${extra.edit_plan.action}): ${extra.edit_plan.summary}`, "✓ Grant Permission & Apply", () => executeEditPlan(extra.document_id, extra.edit_plan)));
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function makeReviewCard(label, btnText, onApprove) {
+      const card = document.createElement("div");
+      card.className = "review-card";
+      const span = document.createElement("span");
+      span.style.fontSize = "0.85rem";
+      span.textContent = label;
+      const btn = document.createElement("button");
+      btn.className = "review-btn approve";
+      btn.textContent = btnText;
+      btn.onclick = onApprove;
+      card.appendChild(span);
+      card.appendChild(btn);
+      return card;
+    }
 
     async function login() {
       const email = document.getElementById("email").value;
       const password = document.getElementById("password").value;
       const r = await fetch("/api/v1/auth/login", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, password }) });
       const data = await r.json();
-      if (!r.ok) return setStatus(`Login failed: ${data.detail}`);
+      if (!r.ok) return alert(data.detail);
       token = data.access_token;
-      document.getElementById("authBadge").textContent = `${email} (${data.role})`;
-      setStatus("Signed in successfully.");
+      document.getElementById("authBadge").textContent = data.role;
+      closeModal("loginModal");
       await loadSettings();
+      await loadDocs();
+    }
+
+    async function loadDocs() {
+      const r = await fetch("/api/v1/documents", { headers: { "Authorization": `Bearer ${token}` } });
+      const docs = await r.json();
+      const el = document.getElementById("docList");
+      el.innerHTML = docs.map(d => `<div class="doc-item ${d.id===currentDocId?'active':''}" onclick="selectDoc('${d.id}', '${d.title.replace(/'/g, '')}')">${d.title} (.${d.format})</div>`).join("") || `<div class="doc-item">No documents yet</div>`;
+    }
+
+    function selectDoc(id, title) {
+      currentDocId = id;
+      document.getElementById("docTitle").textContent = `open_source / ${title}`;
+      loadDocs();
     }
 
     async function uploadDoc() {
       const f = document.getElementById("fileInput").files[0];
-      if (!f) return setStatus("Choose a file first.");
+      if (!f) return;
       const fd = new FormData();
       fd.append("file", f);
       const r = await fetch("/api/v1/documents/import", { method: "POST", headers: { "Authorization": `Bearer ${token}` }, body: fd });
       const data = await r.json();
-      if (!r.ok) return setStatus(`Upload failed: ${data.detail}`);
+      if (!r.ok) return alert(data.detail);
       currentDocId = data.id;
-      document.getElementById("docInfo").textContent = `(${data.title} — ${data.id.slice(0,8)})`;
-      setStatus("Document imported (v1).");
-      renderVersions(data.versions || []);
-      await loadParagraphs();
+      document.getElementById("docTitle").textContent = `open_source / ${data.title}`;
+      closeModal("uploadModal");
+      await loadDocs();
+      appendAI({ content: `Imported '${data.title}' (v1). Ask me to edit or theme it anytime.`, payload_json: {} });
     }
 
-    async function loadParagraphs() {
-      if (!currentDocId) return;
-      const r = await fetch(`/api/v1/documents/${currentDocId}/paragraphs`, { headers: { "Authorization": `Bearer ${token}` } });
-      const data = await r.json();
-      if (!r.ok) return setStatus(`Paragraph load error: ${data.detail}`);
-      const el = document.getElementById("paragraphs");
-      el.innerHTML = "";
-      data.paragraphs.forEach(p => {
-        const div = document.createElement("div");
-        div.className = "para" + (p.index === selectedIdx ? " active" : "");
-        div.textContent = `[${p.index}] ${p.text}`;
-        div.onclick = () => { selectedIdx = p.index; selectedText = p.text; loadParagraphs(); };
-        el.appendChild(div);
-      });
-      if (data.paragraphs[selectedIdx]) selectedText = data.paragraphs[selectedIdx].text;
-    }
-
-    async function askAI() {
-      if (!currentDocId) return setStatus("Upload a document first.");
-      const instruction = document.getElementById("instruction").value;
-      setStatus("Calling local Ollama...");
-      const r = await fetch(`/api/v1/documents/${currentDocId}/ai/suggest`, {
+    async function sendChat() {
+      if (!token) return openModal("loginModal");
+      const input = document.getElementById("chatInput");
+      const msg = input.value.trim();
+      if (!msg) return;
+      input.value = "";
+      appendUser(msg);
+      const mode = document.getElementById("chatMode").value;
+      const r = await fetch("/api/v1/copilot/chat", {
         method: "POST", headers: headers(),
-        body: JSON.stringify({ paragraph_index: selectedIdx, instruction })
+        body: JSON.stringify({ message: msg, document_id: currentDocId || null, mode })
       });
       const data = await r.json();
-      if (!r.ok) return setStatus(`AI Suggest error (${r.status}): ${data.detail}`);
-      currentSuggestionId = data.suggestion_id;
-      document.getElementById("origBox").textContent = data.original_text;
-      document.getElementById("sugBox").textContent = data.suggested_text;
-      document.getElementById("rationaleBox").textContent = `Rationale: ${data.rationale}`;
-      document.getElementById("sugStatus").textContent = data.status;
-      setStatus("AI suggestion proposed. Review and Approve before applying.");
+      if (!r.ok) return appendAI({ content: `Error: ${data.detail}`, payload_json: {} });
+      appendAI(data);
     }
 
-    async function reviewChange(decision) {
-      if (!currentSuggestionId) return;
-      const r = await fetch(`/api/v1/documents/${currentDocId}/changes/${currentSuggestionId}/review`, {
-        method: "POST", headers: headers(), body: JSON.stringify({ decision, comment: `${decision} via UI` })
-      });
+    async function buildFromPlan(plan) {
+      const r = await fetch("/api/v1/copilot/documents/build", { method: "POST", headers: headers(), body: JSON.stringify(plan) });
+      const doc = await r.json();
+      if (!r.ok) return alert(doc.detail);
+      currentDocId = doc.id;
+      document.getElementById("docTitle").textContent = `open_source / ${doc.title}`;
+      await loadDocs();
+      appendAI({ content: `✓ Built '${doc.title}' (v1.odt) via UNO.`, payload_json: {} });
+    }
+
+    async function saveThemeSpec(spec) {
+      const r = await fetch("/api/v1/copilot/themes/save", { method: "POST", headers: headers(), body: JSON.stringify(spec) });
       const data = await r.json();
-      if (!r.ok) return setStatus(`Review error: ${data.detail}`);
-      document.getElementById("sugStatus").textContent = data.status;
-      setStatus(`Suggestion ${data.status}.`);
+      if (!r.ok) return alert(data.detail);
+      await loadThemes();
+      appendAI({ content: `✓ Saved theme '${data.name}'.`, payload_json: {} });
     }
 
-    async function applyChange() {
-      if (!currentSuggestionId) return;
-      const r = await fetch(`/api/v1/documents/${currentDocId}/changes/${currentSuggestionId}/apply`, { method: "POST", headers: headers() });
+    async function executeEditPlan(docId, editPlan) {
+      const r = await fetch(`/api/v1/copilot/documents/${docId}/execute-plan`, { method: "POST", headers: headers(), body: JSON.stringify(editPlan) });
       const data = await r.json();
-      if (!r.ok) return setStatus(`Apply error (${r.status}): ${data.detail}`);
-      document.getElementById("sugStatus").textContent = data.status;
-      setStatus(`Applied! Created v${data.version_no} (sha256: ${data.sha256.slice(0,12)}...)`);
-      await refreshVersions();
-      await loadParagraphs();
-    }
-
-    async function proofreadSelected() {
-      if (!currentDocId || !selectedText) return setStatus("Select a paragraph first.");
-      const r = await fetch(`/api/v1/documents/${currentDocId}/proofread`, {
-        method: "POST", headers: headers(), body: JSON.stringify({ text: selectedText, language: "en-US" })
-      });
-      const data = await r.json();
-      const box = document.getElementById("matches");
-      if (!data.available) { box.textContent = "LanguageTool unavailable (you can keep editing)."; return; }
-      if (!data.matches.length) { box.textContent = "No grammar/spelling issues found."; return; }
-      box.innerHTML = data.matches.map((m, i) => `
-        <div class="para">
-          <div><b>${m.message}</b> (offset ${m.offset}, len ${m.length})</div>
-          <div class="muted">Suggestions: ${m.replacements.join(", ") || "none"}</div>
-        </div>
-      `).join("");
-    }
-
-    async function exportPdf() {
-      if (!currentDocId) return;
-      const r = await fetch(`/api/v1/documents/${currentDocId}/export`, { method: "POST", headers: headers() });
-      const data = await r.json();
-      if (!r.ok) return setStatus(`Export failed: ${data.detail}`);
-      setStatus(`PDF exported for v${data.version_no} at ${data.pdf_path}`);
-    }
-
-    async function refreshVersions() {
-      const r = await fetch(`/api/v1/documents/${currentDocId}/versions`, { headers: { "Authorization": `Bearer ${token}` } });
-      renderVersions(await r.json());
-    }
-
-    function renderVersions(versions) {
-      const el = document.getElementById("versions");
-      el.innerHTML = versions.map(v => `
-        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
-          <span>v${v.version_no} — ${v.reason} <span class="muted">(${v.sha256.slice(0,10)})</span></span>
-          <button class="sec" onclick="restoreVersion('${v.id}')">Restore</button>
-        </div>
-      `).join("");
-    }
-
-    async function restoreVersion(vid) {
-      const r = await fetch(`/api/v1/documents/${currentDocId}/restore/${vid}`, { method: "POST", headers: headers() });
-      const data = await r.json();
-      if (!r.ok) return setStatus(`Restore failed: ${data.detail}`);
-      setStatus(`Restored as v${data.version_no}.`);
-      await refreshVersions();
-      await loadParagraphs();
-    }
-
-    function toggleDrawer() {
-      document.getElementById("copilotDrawer").classList.toggle("open");
-    }
-
-    function quickPrompt(text) {
-      document.getElementById("chatInput").value = text;
+      if (!r.ok) return alert(data.detail);
+      appendAI({ content: `✓ Permission granted & applied '${editPlan.summary}' (new version created).`, payload_json: {} });
     }
 
     async function loadSettings() {
@@ -327,6 +383,7 @@
       document.getElementById("cfgModel").value = s.ollama_model;
       document.getElementById("cfgOllamaUrl").value = s.ollama_url;
       document.getElementById("cfgLtUrl").value = s.languagetool_url;
+      document.getElementById("modelLabel").textContent = s.ollama_model;
       await loadThemes();
     }
 
@@ -340,133 +397,71 @@
         })
       });
       const data = await r.json();
-      if (!r.ok) return setStatus(`Settings error: ${data.detail}`);
-      setStatus(`Saved config (model: ${data.ollama_model}).`);
+      if (!r.ok) return alert(data.detail);
+      document.getElementById("modelLabel").textContent = data.ollama_model;
+      closeModal("settingsModal");
     }
 
     async function loadThemes() {
-      if (!token) return;
       const r = await fetch("/api/v1/copilot/themes", { headers: { "Authorization": `Bearer ${token}` } });
       if (!r.ok) return;
       const themes = await r.json();
       const el = document.getElementById("themeList");
-      if (!themes.length) { el.textContent = "No saved themes yet. Ask the bottom-right Copilot to create one!"; return; }
-      el.innerHTML = themes.map(t => `
-        <span class="badge" style="margin-right:8px;">
-          <span class="swatch" style="background:${t.spec_json.primary_color || '#1E3A8A'}"></span>
-          ${t.name}
-          ${currentDocId ? `<button class="sec" style="padding:1px 6px;margin-left:6px;font-size:0.75rem;" onclick="applyTheme('${t.id}')">Apply</button>` : ""}
-        </span>
-      `).join("");
+      el.innerHTML = themes.map(t => `<div class="doc-item" onclick="applyTheme('${t.id}')">◆ ${t.name}</div>`).join("") || `<div class="doc-item">No saved themes</div>`;
     }
 
     async function applyTheme(themeId) {
-      if (!currentDocId) return setStatus("Select or build a document first.");
+      if (!currentDocId) return alert("Select a document first.");
       const r = await fetch(`/api/v1/copilot/themes/${themeId}/apply/${currentDocId}`, { method: "POST", headers: headers() });
+      if (!r.ok) return alert("Theme apply failed.");
+      appendAI({ content: "✓ Applied theme to active document (new version created).", payload_json: {} });
+    }
+
+    async function proofreadDoc() {
+      if (!currentDocId) return alert("Select a document first.");
+      const pRes = await fetch(`/api/v1/documents/${currentDocId}/paragraphs`, { headers: { "Authorization": `Bearer ${token}` } });
+      const pData = await pRes.json();
+      const text = (pData.paragraphs || []).map(p => p.text).join("\n");
+      const r = await fetch(`/api/v1/documents/${currentDocId}/proofread`, { method: "POST", headers: headers(), body: JSON.stringify({ text, language: "en-US" }) });
       const data = await r.json();
-      if (!r.ok) return setStatus(`Theme apply failed: ${data.detail}`);
-      setStatus(`Theme applied! Created new version.`);
+      const msg = !data.available ? "LanguageTool unavailable." : (!data.matches.length ? "No grammar issues found." : data.matches.slice(0, 5).map(m => `• ${m.message} (${m.replacements.join(", ")})`).join("\n"));
+      appendAI({ content: msg, payload_json: {} });
+    }
+
+    async function exportPdf() {
+      if (!currentDocId) return alert("Select a document first.");
+      const r = await fetch(`/api/v1/documents/${currentDocId}/export`, { method: "POST", headers: headers() });
+      const data = await r.json();
+      if (!r.ok) return alert(data.detail);
+      appendAI({ content: `✓ Exported PDF for v${data.version_no} at ${data.pdf_path}`, payload_json: {} });
+    }
+
+    async function refreshVersions() {
+      if (!currentDocId) return;
+      const r = await fetch(`/api/v1/documents/${currentDocId}/versions`, { headers: { "Authorization": `Bearer ${token}` } });
+      const versions = await r.json();
+      document.getElementById("versions").innerHTML = versions.map(v => `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span>v${v.version_no} — ${v.reason}</span>
+          <button class="pill-btn" onclick="restoreVersion('${v.id}')">Restore</button>
+        </div>
+      `).join("");
+    }
+
+    async function restoreVersion(vid) {
+      const r = await fetch(`/api/v1/documents/${currentDocId}/restore/${vid}`, { method: "POST", headers: headers() });
+      if (!r.ok) return;
       await refreshVersions();
-    }
-
-    function appendChatMsg(m) {
-      const box = document.getElementById("chatMessages");
-      const div = document.createElement("div");
-      div.className = `msg ${m.role}`;
-      div.textContent = m.content;
-      if (m.payload_json && m.payload_json.plan) {
-        const stepsDiv = document.createElement("div");
-        stepsDiv.style.marginTop = "6px";
-        (m.payload_json.plan.blocks || []).slice(0, 6).forEach((b, idx) => {
-          const pill = document.createElement("span");
-          pill.className = "step-pill";
-          pill.textContent = `${idx + 1}. ${b.type}`;
-          stepsDiv.appendChild(pill);
-        });
-        div.appendChild(stepsDiv);
-        const btn = document.createElement("button");
-        btn.className = "ok";
-        btn.style.cssText = "display:block;margin-top:8px;padding:5px 10px;font-size:0.82rem;";
-        btn.textContent = "✓ Approve & Build Document (UNO)";
-        btn.onclick = () => buildFromPlan(m.payload_json.plan);
-        div.appendChild(btn);
-      }
-      if (m.payload_json && m.payload_json.theme) {
-        const btn = document.createElement("button");
-        btn.className = "ok";
-        btn.style.cssText = "display:block;margin-top:8px;padding:5px 10px;font-size:0.82rem;";
-        btn.textContent = "✓ Grant Permission & Save Theme";
-        btn.onclick = () => saveThemeSpec(m.payload_json.theme);
-        div.appendChild(btn);
-      }
-      if (m.payload_json && m.payload_json.edit_plan) {
-        const btn = document.createElement("button");
-        btn.className = "ok";
-        btn.style.cssText = "display:block;margin-top:8px;padding:5px 10px;font-size:0.82rem;";
-        btn.textContent = "✓ Grant Permission & Apply Edit (UNO)";
-        btn.onclick = () => executeEditPlan(m.payload_json.document_id, m.payload_json.edit_plan);
-        div.appendChild(btn);
-      }
-      box.appendChild(div);
-      box.scrollTop = box.scrollHeight;
-    }
-
-    async function sendChat() {
-      if (!token) return setStatus("Sign in first to use AI Copilot Chat.");
-      const input = document.getElementById("chatInput");
-      const msg = input.value.trim();
-      if (!msg) return;
-      input.value = "";
-      appendChatMsg({ role: "user", content: msg, payload_json: {} });
-      const mode = document.getElementById("chatMode").value;
-      const r = await fetch("/api/v1/copilot/chat", {
-        method: "POST", headers: headers(),
-        body: JSON.stringify({ message: msg, document_id: currentDocId || null, mode })
-      });
-      const data = await r.json();
-      if (!r.ok) { appendChatMsg({ role: "system", content: `Error: ${data.detail}` }); return; }
-      appendChatMsg(data);
-    }
-
-    async function buildFromPlan(plan) {
-      setStatus("Building styled document via UNO...");
-      const r = await fetch("/api/v1/copilot/documents/build", { method: "POST", headers: headers(), body: JSON.stringify(plan) });
-      const doc = await r.json();
-      if (!r.ok) return setStatus(`Build failed: ${doc.detail}`);
-      currentDocId = doc.id;
-      document.getElementById("docInfo").textContent = `(${doc.title} — ${doc.id.slice(0,8)})`;
-      appendChatMsg({ role: "system", content: `Built '${doc.title}' (v1.odt)!` });
-      await refreshVersions();
-      await loadParagraphs();
-      await loadThemes();
-    }
-
-    async function saveThemeSpec(spec) {
-      const r = await fetch("/api/v1/copilot/themes/save", { method: "POST", headers: headers(), body: JSON.stringify(spec) });
-      const data = await r.json();
-      if (!r.ok) return setStatus(`Save theme failed: ${data.detail}`);
-      appendChatMsg({ role: "system", content: `Saved theme '${data.name}'.` });
-      await loadThemes();
-    }
-
-    async function executeEditPlan(docId, editPlan) {
-      const r = await fetch(`/api/v1/copilot/documents/${docId}/execute-plan`, { method: "POST", headers: headers(), body: JSON.stringify(editPlan) });
-      const data = await r.json();
-      if (!r.ok) return appendChatMsg({ role: "system", content: `Edit failed: ${data.detail}` });
-      appendChatMsg({ role: "system", content: `✓ Applied edit! Created new version.` });
-      await refreshVersions();
-      await loadParagraphs();
+      appendAI({ content: "✓ Restored version.", payload_json: {} });
     }
 
     async function loadHistory() {
       if (!token) return;
       const q = currentDocId ? `?document_id=${currentDocId}` : "";
       const r = await fetch(`/api/v1/copilot/history${q}`, { headers: { "Authorization": `Bearer ${token}` } });
-      if (!r.ok) return;
       const msgs = await r.json();
-      const box = document.getElementById("chatMessages");
-      box.innerHTML = "";
-      msgs.forEach(appendChatMsg);
+      document.getElementById("chatScroll").innerHTML = "";
+      msgs.forEach(m => m.role === "user" ? appendUser(m.content) : appendAI(m));
     }
   </script>
 </body>
