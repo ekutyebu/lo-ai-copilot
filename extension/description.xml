@@ -3,7 +3,7 @@
              xmlns:xlink="http://www.w3.org/1999/xlink"
              xmlns:l="http://openoffice.org/extensions/description/2006">
   <identifier value="org.group11.loaicopilot" />
-  <version value="2.7.0" />
+  <version value="2.7.1" />
   <display-name>
     <name lang="en">LibreOffice AI Copilot (Local-First)</name>
   </display-name>
@@ -13,6 +13,9 @@
   <dependencies>
     <l:OpenOffice.org-minimal-version value="4.1" l:name="OpenOffice.org 4.1" />
   </dependencies>
+  <update-information>
+    <src xlink:href="https://raw.githubusercontent.com/ekutyebu/lo-ai-copilot/main/extension/update.xml" />
+  </update-information>
   <registration>
     <simple-license accept-by="user" default-license-id="en" suppress-on-update="true">
       <license-text xlink:href="LICENSE" lang="en" license-id="en" />

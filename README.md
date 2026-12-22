@@ -15,32 +15,33 @@ A local-first AI assistant, document automation REST API, and cross-platform Lib
 - **LibreOffice `.oxt` Extension (`dist/lo-ai-copilot-2.7.0.oxt`)**: Docked Sidebar tab (`CopilotDeck`) for Writer, Calc, and Impress with message bubbles, quick-action chips, live document editing (`edit_doc`), theme application, and settings configuration.
 - **CI/CD**: GitHub Actions workflow (`.github/workflows/ci.yml`) running Pytest and packaging `lo-ai-copilot.oxt`.
 
-## Quick Start (Windows Native — Zero Docker)
-1. Copy `.env.example` to `.env` and configure `DATABASE_URL` and `JWT_SECRET`.
-2. Activate `.venv` and install dependencies:
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
+## Quick Start (Ubuntu Linux — Primary Target)
+1. Install system packages (`python3-uno`, LibreOffice, PostgreSQL, Java JRE):
+   ```bash
+   sudo apt update
+   sudo apt install -y git python3 python3-venv python3-pip python3-uno \
+     libreoffice-writer libreoffice-calc libreoffice-impress default-jre curl postgresql
    ```
-3. Run PostgreSQL migrations & seed fictional users (`admin@copilot.local`, `editor@copilot.local`, `reviewer@copilot.local`, `reader@copilot.local`):
-   ```powershell
+2. Copy `.env.example` to `.env`, create the `copilot` PostgreSQL user & database, and create the virtual environment with `--system-site-packages` (required for `uno`):
+   ```bash
+   cp .env.example .env
+   python3 -m venv --system-site-packages .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
    alembic upgrade head
    python -m app.seed
    ```
-4. Start all local services (`LanguageTool :8081`, `LibreOffice UNO :2002`, `FastAPI :8000`):
-   ```powershell
-   .\scripts\start_services.ps1
+3. Start local services (Ollama `:11434`, LanguageTool `:8081`, LibreOffice headless `:2002`, FastAPI `:8000`):
+   ```bash
+   ollama pull llama3.2:1b
+   soffice --headless --invisible --norestore -env:UserInstallation=file:///tmp/lo_profile_api --accept="socket,host=127.0.0.1,port=2002;urp;" &
+   uvicorn app.main:app --reload
    ```
-5. Run automated tests:
-   ```powershell
+4. Run automated tests:
+   ```bash
    pytest -v --tb=short
    ```
-6. Build & install the LibreOffice extension:
-   ```powershell
-   .\scripts\build_oxt.ps1
-   ```
-   Then install `dist\lo-ai-copilot-2.7.0.oxt` via LibreOffice **Tools → Extension Manager → Add...** (see [docs/STORE_PUBLISHING.md](docs/STORE_PUBLISHING.md) for `extensions.libreoffice.org` submission).
+5. Install the cross-platform `.oxt` extension (`dist/lo-ai-copilot.oxt`, works on Ubuntu, macOS, and Windows) via LibreOffice **Tools → Extension Manager → Add...** (see [docs/STORE_PUBLISHING.md](docs/STORE_PUBLISHING.md) for `extensions.libreoffice.org` submission & auto-update setup).
 
 ## Documentation
 - [docs/architecture.md](docs/architecture.md) — Architecture, Actor Matrix, ERD, and Sequence Diagrams

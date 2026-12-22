@@ -1,8 +1,9 @@
-name: CI & Build OXT
+name: CI & Release OXT
 
 on:
   push:
     branches: [ main ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ main ]
 
@@ -34,7 +35,7 @@ jobs:
           pathlib.Path('dist').mkdir(exist_ok=True)
           with zipfile.ZipFile('dist/lo-ai-copilot.oxt', 'w', zipfile.ZIP_DEFLATED) as zf:
               for p in sorted(ext.rglob('*')):
-                  if p.is_file():
+                  if p.is_file() and p.name != 'update.xml':
                       zf.write(p, p.relative_to(ext).as_posix())
           print('Built dist/lo-ai-copilot.oxt')
           "
@@ -43,3 +44,11 @@ jobs:
         with:
           name: lo-ai-copilot-oxt
           path: dist/lo-ai-copilot.oxt
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/lo-ai-copilot.oxt
+        permissions:
+          contents: write
