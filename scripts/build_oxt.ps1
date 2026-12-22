@@ -19,9 +19,18 @@ if (Test-Path $outOxt) {
     Remove-Item $outOxt -Force
 }
 
-$tmpZip = Join-Path $distDir "lo-ai-copilot-1.0.0.zip"
-if (Test-Path $tmpZip) { Remove-Item $tmpZip -Force }
+# Use Python zipfile so ZIP entries always use forward slashes (required by LibreOffice unopkg)
+$py = Join-Path $root ".venv\Scripts\python.exe"
+if (!(Test-Path $py)) { $py = "python" }
 
-Compress-Archive -Path "$extDir\*" -DestinationPath $tmpZip -Force
-Move-Item -Path $tmpZip -Destination $outOxt -Force
+& $py -c @"
+import pathlib, zipfile
+ext_dir = pathlib.Path(r'$extDir')
+out_oxt = pathlib.Path(r'$outOxt')
+with zipfile.ZipFile(out_oxt, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+    for p in sorted(ext_dir.rglob('*')):
+        if p.is_file():
+            zf.write(p, p.relative_to(ext_dir).as_posix())
+"@
+
 Write-Host "Built LibreOffice extension package: $outOxt"
