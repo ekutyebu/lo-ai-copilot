@@ -13,7 +13,7 @@
           <value>org.group11.loaicopilot.CopilotPanel</value>
         </prop>
         <prop oor:name="Module" oor:type="xs:string">
-          <value>com.sun.star.text.TextDocument</value>
+          <value></value>
         </prop>
         <prop oor:name="FactoryImplementation" oor:type="xs:string">
           <value>org.group11.loaicopilot.SidebarFactory</value>

@@ -18,6 +18,8 @@
         <prop oor:name="ContextList" oor:type="oor:string-list">
           <value>
             <it>Writer, any, visible</it>
+            <it>Calc, any, visible</it>
+            <it>Impress, any, visible</it>
           </value>
         </prop>
         <prop oor:name="OrderIndex" oor:type="xs:int">
@@ -42,6 +44,8 @@
         <prop oor:name="ContextList" oor:type="oor:string-list">
           <value>
             <it>Writer, any, visible</it>
+            <it>Calc, any, visible</it>
+            <it>Impress, any, visible</it>
           </value>
         </prop>
         <prop oor:name="ImplementationURL" oor:type="xs:string">

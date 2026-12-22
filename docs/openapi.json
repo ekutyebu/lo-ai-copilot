@@ -826,6 +826,30 @@
         }
       }
     },
+    "/api/v1/copilot/audit": {
+      "get": {
+        "tags": [
+          "copilot"
+        ],
+        "summary": "Get Audit Events",
+        "operationId": "get_audit_events_api_v1_copilot_audit_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/copilot/themes": {
       "get": {
         "tags": [

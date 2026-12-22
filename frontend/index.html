@@ -133,6 +133,7 @@
     <button class="nav-btn" onclick="newChat()">+ New Conversation</button>
     <button class="nav-btn" onclick="openModal('uploadModal')">↑ Import Document (.odt)</button>
     <button class="nav-btn" onclick="openModal('versionsModal'); refreshVersions()">◷ Version History &amp; PDF</button>
+    <button class="nav-btn" onclick="openModal('auditModal'); loadAudit()">🛡 Security &amp; Audit Log</button>
     <button class="nav-btn" onclick="proofreadDoc()">✓ Proofread (LanguageTool)</button>
 
     <div class="section-lbl">Documents</div>
@@ -215,6 +216,17 @@
       <div id="versions" style="display:grid;gap:8px;font-size:0.88rem;color:var(--muted);">No document selected.</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button class="pill-btn" onclick="closeModal('versionsModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Audit Log Modal -->
+  <div id="auditModal" class="modal-bg">
+    <div class="modal" style="width:680px;">
+      <h3 style="margin:0;">Security &amp; Audit Events</h3>
+      <div id="auditList" style="display:grid;gap:8px;font-size:0.84rem;color:var(--muted);max-height:55vh;overflow-y:auto;">No audit events loaded.</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="pill-btn" onclick="closeModal('auditModal')">Close</button>
       </div>
     </div>
   </div>
@@ -470,6 +482,18 @@
       const msgs = await r.json();
       document.getElementById("chatScroll").innerHTML = "";
       msgs.forEach(m => m.role === "user" ? appendUser(m.content) : appendAI(m));
+    }
+
+    async function loadAudit() {
+      if (!token) return;
+      const r = await fetch("/api/v1/copilot/audit", { headers: { "Authorization": `Bearer ${token}` } });
+      const rows = await r.json();
+      document.getElementById("auditList").innerHTML = rows.map(ev => `
+        <div style="padding:8px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;">
+          <b style="color:var(--text);">${ev.action}</b> <span style="float:right;">${new Date(ev.created_at).toLocaleTimeString()}</span>
+          <div style="margin-top:4px;">${JSON.stringify(ev.details)}</div>
+        </div>
+      `).join("") || "No audit events yet.";
     }
   </script>
 </body>

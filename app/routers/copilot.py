@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.adapters import ollama_adapter, uno_adapter
 from app.config import settings
 from app.db import get_db
-from app.models import ChatMessage, Document, DocumentVersion, ThemePreset, User
+from app.models import AuditEvent, ChatMessage, Document, DocumentVersion, ThemePreset, User
 from app.schemas import (
     ChatMessageOut,
     ChatTurnRequest,
@@ -75,6 +75,27 @@ def get_chat_history(
     if document_id:
         q = q.filter(ChatMessage.document_id == document_id)
     return q.order_by(ChatMessage.created_at.asc()).limit(100).all()
+
+
+@router.get("/audit")
+def get_audit_events(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(AuditEvent)
+    if current_user.role != "admin":
+        q = q.filter(AuditEvent.actor_id == current_user.id)
+    rows = q.order_by(AuditEvent.created_at.desc()).limit(50).all()
+    return [
+        {
+            "id": r.id,
+            "action": r.action,
+            "document_id": r.document_id,
+            "details": r.details_json,
+            "created_at": r.created_at,
+        }
+        for r in rows
+    ]
 
 
 @router.get("/themes", response_model=list[ThemePresetOut])

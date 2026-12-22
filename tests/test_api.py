@@ -334,3 +334,7 @@ def test_offline_rag_retrieves_owned_snippets(client, monkeypatch):
     assert r.status_code == 200
     assert "quarterly" in captured["prompt"].lower()
     assert "quarterly" in r.json()["payload_json"]["rag_sources"]
+
+    audit = c.get("/api/v1/copilot/audit", headers={"Authorization": f"Bearer {tok}"})
+    assert audit.status_code == 200
+    assert any(ev["action"] == "auth.login" for ev in audit.json())
