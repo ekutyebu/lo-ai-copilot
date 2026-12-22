@@ -246,3 +246,61 @@ def test_ollama_unavailable_503_and_languagetool_unavailable(client, monkeypatch
     )
     assert r_lt.status_code == 200
     assert r_lt.json()["available"] is False
+
+
+def test_copilot_chat_build_theme_settings_and_history(client, monkeypatch):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+
+    # Settings get + privacy guard on non-local URL
+    s_get = c.get("/api/v1/copilot/settings", headers={"Authorization": f"Bearer {tok}"})
+    assert s_get.status_code == 200
+    s_bad = c.put(
+        "/api/v1/copilot/settings",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"languagetool_url": "https://api.languagetool.org"},
+    )
+    assert s_bad.status_code == 400
+
+    # Chat -> generate_doc blueprint -> build via UNO
+    from app.schemas import DocumentBlock, DocumentPlan, ThemeSpec
+
+    async def mock_plan(url, model, idea):
+        return DocumentPlan(
+            title="Test Proposal",
+            blocks=[DocumentBlock(type="heading_1", text="Summary"), DocumentBlock(type="paragraph", text="Body")],
+        ), 10
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.propose_document_plan", mock_plan)
+    chat_res = c.post(
+        "/api/v1/copilot/chat",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"message": "Create a proposal", "mode": "generate_doc"},
+    )
+    assert chat_res.status_code == 200
+    plan = chat_res.json()["payload_json"]["plan"]
+
+    def mock_build(out_path, plan_dict, theme=None, kind="odt"):
+        pathlib.Path(out_path).write_bytes(b"built-odt-bytes")
+        return {"built": True}
+
+    monkeypatch.setattr("app.adapters.uno_adapter.build_document", mock_build)
+    built = c.post(
+        "/api/v1/copilot/documents/build",
+        headers={"Authorization": f"Bearer {tok}"},
+        json=plan,
+    )
+    assert built.status_code == 201
+    assert built.json()["title"] == "Test Proposal"
+
+    # Save theme + verify history
+    t_res = c.post(
+        "/api/v1/copilot/themes/save",
+        headers={"Authorization": f"Bearer {tok}"},
+        json=ThemeSpec(name="Executive Emerald", primary_color="#065F46").model_dump(),
+    )
+    assert t_res.status_code == 201
+
+    hist = c.get("/api/v1/copilot/history", headers={"Authorization": f"Bearer {tok}"})
+    assert hist.status_code == 200
+    assert len(hist.json()) >= 2

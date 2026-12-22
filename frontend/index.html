@@ -24,6 +24,18 @@
     .muted { color: var(--muted); font-size: 0.9rem; }
     .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; background: #334155; }
     #status { padding: 8px 12px; border-radius: 6px; background: #0b1220; border: 1px solid var(--border); }
+    /* Floating bottom-right Copilot icon & chat drawer */
+    #copilotFab { position: fixed; right: 24px; bottom: 24px; width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: #0f172a; font-size: 24px; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 25px rgba(0,0,0,0.45); z-index: 1000; border: none; cursor: pointer; }
+    #copilotDrawer { position: fixed; right: 24px; bottom: 92px; width: 410px; max-width: calc(100vw - 32px); height: 540px; max-height: 75vh; background: var(--card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,0.55); display: none; flex-direction: column; z-index: 1000; overflow: hidden; }
+    #copilotDrawer.open { display: flex; }
+    .drawer-head { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: #0f172a; }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { padding: 9px 12px; border-radius: 8px; font-size: 0.92rem; line-height: 1.4; white-space: pre-wrap; }
+    .msg.user { align-self: flex-end; background: #0284c7; color: white; max-width: 85%; }
+    .msg.assistant { align-self: flex-start; background: #0f172a; border: 1px solid var(--border); max-width: 92%; }
+    .msg.system { align-self: center; background: #14532d; color: #dcfce7; font-size: 0.85rem; }
+    .drawer-foot { padding: 10px; border-top: 1px solid var(--border); display: grid; gap: 8px; background: #0f172a; }
+    .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
   </style>
 </head>
 <body>
@@ -106,6 +118,52 @@
         <div id="versions" class="muted">No versions loaded.</div>
       </div>
     </div>
+
+    <!-- Settings & Configurations (kept accessible in main workspace) -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <h3>7. AI Copilot Settings &amp; Configuration</h3>
+        <button class="sec" onclick="loadSettings()">Refresh Settings</button>
+      </div>
+      <div class="row">
+        <label class="muted">Ollama Model <input id="cfgModel" value="llama3.2:1b" /></label>
+        <label class="muted">Ollama URL <input id="cfgOllamaUrl" value="http://localhost:11434" /></label>
+        <label class="muted">LanguageTool URL <input id="cfgLtUrl" value="http://localhost:8081" /></label>
+        <button onclick="saveSettings()">Save Config</button>
+      </div>
+      <div id="themeList" class="muted" style="margin-top:10px;">No saved themes yet. Ask the bottom-right Copilot to create one!</div>
+    </div>
+  </div>
+
+  <!-- Floating Bottom-Right Copilot Icon & Chat Drawer -->
+  <button id="copilotFab" title="Open AI Copilot Chat" onclick="toggleDrawer()">✦</button>
+  <div id="copilotDrawer">
+    <div class="drawer-head">
+      <div><strong>AI Copilot</strong> <span class="muted" style="font-size:0.8rem;">(Local-First)</span></div>
+      <div class="row" style="gap:6px;">
+        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="loadHistory()">History</button>
+        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="toggleDrawer()">✕</button>
+      </div>
+    </div>
+    <div id="chatMessages" class="drawer-body">
+      <div class="msg assistant">Describe a document to build, ask for a new theme, or ask a question. Everything stays local and requires your approval before writing.</div>
+    </div>
+    <div class="drawer-foot">
+      <div class="row" style="gap:6px;">
+        <select id="chatMode" style="padding:4px 8px;font-size:0.85rem;">
+          <option value="auto">Auto Intent</option>
+          <option value="generate_doc">Build Document</option>
+          <option value="create_theme">Create Theme</option>
+          <option value="chat">General Chat</option>
+        </select>
+        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="quickPrompt('Create a 1-page project proposal with a budget table')">Sample Proposal</button>
+        <button class="sec" style="padding:4px 8px;font-size:0.8rem;" onclick="quickPrompt('Create an Executive Emerald theme')">Sample Theme</button>
+      </div>
+      <div class="row" style="gap:6px;">
+        <input id="chatInput" style="flex:1;" placeholder="Ask Copilot to build a doc or theme..." onkeydown="if(event.key==='Enter') sendChat()" />
+        <button onclick="sendChat()">Send</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -127,6 +185,7 @@
       token = data.access_token;
       document.getElementById("authBadge").textContent = `${email} (${data.role})`;
       setStatus("Signed in successfully.");
+      await loadSettings();
     }
 
     async function uploadDoc() {
@@ -248,6 +307,138 @@
       setStatus(`Restored as v${data.version_no}.`);
       await refreshVersions();
       await loadParagraphs();
+    }
+
+    function toggleDrawer() {
+      document.getElementById("copilotDrawer").classList.toggle("open");
+    }
+
+    function quickPrompt(text) {
+      document.getElementById("chatInput").value = text;
+    }
+
+    async function loadSettings() {
+      if (!token) return;
+      const r = await fetch("/api/v1/copilot/settings", { headers: { "Authorization": `Bearer ${token}` } });
+      if (!r.ok) return;
+      const s = await r.json();
+      document.getElementById("cfgModel").value = s.ollama_model;
+      document.getElementById("cfgOllamaUrl").value = s.ollama_url;
+      document.getElementById("cfgLtUrl").value = s.languagetool_url;
+      await loadThemes();
+    }
+
+    async function saveSettings() {
+      const r = await fetch("/api/v1/copilot/settings", {
+        method: "PUT", headers: headers(),
+        body: JSON.stringify({
+          ollama_model: document.getElementById("cfgModel").value,
+          ollama_url: document.getElementById("cfgOllamaUrl").value,
+          languagetool_url: document.getElementById("cfgLtUrl").value,
+        })
+      });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Settings error: ${data.detail}`);
+      setStatus(`Saved config (model: ${data.ollama_model}).`);
+    }
+
+    async function loadThemes() {
+      if (!token) return;
+      const r = await fetch("/api/v1/copilot/themes", { headers: { "Authorization": `Bearer ${token}` } });
+      if (!r.ok) return;
+      const themes = await r.json();
+      const el = document.getElementById("themeList");
+      if (!themes.length) { el.textContent = "No saved themes yet. Ask the bottom-right Copilot to create one!"; return; }
+      el.innerHTML = themes.map(t => `
+        <span class="badge" style="margin-right:8px;">
+          <span class="swatch" style="background:${t.spec_json.primary_color || '#1E3A8A'}"></span>
+          ${t.name}
+          ${currentDocId ? `<button class="sec" style="padding:1px 6px;margin-left:6px;font-size:0.75rem;" onclick="applyTheme('${t.id}')">Apply</button>` : ""}
+        </span>
+      `).join("");
+    }
+
+    async function applyTheme(themeId) {
+      if (!currentDocId) return setStatus("Select or build a document first.");
+      const r = await fetch(`/api/v1/copilot/themes/${themeId}/apply/${currentDocId}`, { method: "POST", headers: headers() });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Theme apply failed: ${data.detail}`);
+      setStatus(`Theme applied! Created new version.`);
+      await refreshVersions();
+    }
+
+    function appendChatMsg(m) {
+      const box = document.getElementById("chatMessages");
+      const div = document.createElement("div");
+      div.className = `msg ${m.role}`;
+      div.textContent = m.content;
+      if (m.payload_json && m.payload_json.plan) {
+        const btn = document.createElement("button");
+        btn.className = "ok";
+        btn.style.cssText = "display:block;margin-top:8px;padding:4px 10px;font-size:0.82rem;";
+        btn.textContent = "Approve & Build Document (UNO)";
+        btn.onclick = () => buildFromPlan(m.payload_json.plan);
+        div.appendChild(btn);
+      }
+      if (m.payload_json && m.payload_json.theme) {
+        const btn = document.createElement("button");
+        btn.className = "ok";
+        btn.style.cssText = "display:block;margin-top:8px;padding:4px 10px;font-size:0.82rem;";
+        btn.textContent = "Approve & Save Theme";
+        btn.onclick = () => saveThemeSpec(m.payload_json.theme);
+        div.appendChild(btn);
+      }
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendChat() {
+      if (!token) return setStatus("Sign in first to use AI Copilot Chat.");
+      const input = document.getElementById("chatInput");
+      const msg = input.value.trim();
+      if (!msg) return;
+      input.value = "";
+      appendChatMsg({ role: "user", content: msg, payload_json: {} });
+      const mode = document.getElementById("chatMode").value;
+      const r = await fetch("/api/v1/copilot/chat", {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ message: msg, document_id: currentDocId || null, mode })
+      });
+      const data = await r.json();
+      if (!r.ok) { appendChatMsg({ role: "system", content: `Error: ${data.detail}` }); return; }
+      appendChatMsg(data);
+    }
+
+    async function buildFromPlan(plan) {
+      setStatus("Building styled document via UNO...");
+      const r = await fetch("/api/v1/copilot/documents/build", { method: "POST", headers: headers(), body: JSON.stringify(plan) });
+      const doc = await r.json();
+      if (!r.ok) return setStatus(`Build failed: ${doc.detail}`);
+      currentDocId = doc.id;
+      document.getElementById("docInfo").textContent = `(${doc.title} — ${doc.id.slice(0,8)})`;
+      appendChatMsg({ role: "system", content: `Built '${doc.title}' (v1.odt)!` });
+      await refreshVersions();
+      await loadParagraphs();
+      await loadThemes();
+    }
+
+    async function saveThemeSpec(spec) {
+      const r = await fetch("/api/v1/copilot/themes/save", { method: "POST", headers: headers(), body: JSON.stringify(spec) });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Save theme failed: ${data.detail}`);
+      appendChatMsg({ role: "system", content: `Saved theme '${data.name}'.` });
+      await loadThemes();
+    }
+
+    async function loadHistory() {
+      if (!token) return;
+      const q = currentDocId ? `?document_id=${currentDocId}` : "";
+      const r = await fetch(`/api/v1/copilot/history${q}`, { headers: { "Authorization": `Bearer ${token}` } });
+      if (!r.ok) return;
+      const msgs = await r.json();
+      const box = document.getElementById("chatMessages");
+      box.innerHTML = "";
+      msgs.forEach(appendChatMsg);
     }
   </script>
 </body>
