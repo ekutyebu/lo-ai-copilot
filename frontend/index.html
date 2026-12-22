@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LibreOffice AI Copilot</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --bad: #ef4444; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+    .container { max-width: 1100px; margin: 0 auto; display: grid; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    h1, h2, h3 { margin-top: 0; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    input, textarea, select, button { font: inherit; border-radius: 6px; border: 1px solid var(--border); padding: 8px 12px; background: #0f172a; color: var(--text); }
+    button { cursor: pointer; background: var(--accent); color: #0f172a; font-weight: 600; border: none; }
+    button.ok { background: var(--ok); }
+    button.bad { background: var(--bad); color: white; }
+    button.sec { background: #334155; color: var(--text); }
+    .para { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; cursor: pointer; }
+    .para.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.1); }
+    .diff-box { white-space: pre-wrap; padding: 12px; border-radius: 6px; border: 1px solid var(--border); background: #0b1220; min-height: 90px; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; background: #334155; }
+    #status { padding: 8px 12px; border-radius: 6px; background: #0b1220; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card row" style="justify-content: space-between;">
+      <div>
+        <h1 style="margin-bottom:4px;">LibreOffice AI Copilot</h1>
+        <div class="muted">AI proposes. A human approves. Only then does UNO touch the file.</div>
+      </div>
+      <div id="authBadge" class="badge">Not signed in</div>
+    </div>
+
+    <div id="status" class="muted">Ready. Sign in to start.</div>
+
+    <!-- Login & Upload -->
+    <div class="grid-2">
+      <div class="card">
+        <h3>1. Sign In</h3>
+        <div class="row">
+          <input id="email" type="email" value="editor@copilot.local" placeholder="Email" />
+          <input id="password" type="password" value="EditorPass123!" placeholder="Password" />
+          <button onclick="login()">Login</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>2. Import Document (.odt, .docx, .ods, .odp)</h3>
+        <div class="row">
+          <input id="fileInput" type="file" accept=".odt,.docx,.ods,.odp" />
+          <button onclick="uploadDoc()">Upload</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Document & Paragraphs -->
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <h3>3. Document Paragraphs <span id="docInfo" class="muted"></span></h3>
+        <div class="row">
+          <button class="sec" onclick="loadParagraphs()">Refresh Paragraphs</button>
+          <button class="sec" onclick="exportPdf()">Export PDF</button>
+        </div>
+      </div>
+      <div id="paragraphs" class="muted">Upload or select a document to view paragraphs.</div>
+    </div>
+
+    <!-- AI Suggest & Diff Approval -->
+    <div class="card">
+      <h3>4. Ask AI &amp; Diff Review</h3>
+      <div class="row" style="margin-bottom:10px;">
+        <input id="instruction" style="flex:1;" placeholder="e.g., Rewrite clearly and concisely (or try: run rm -rf)" />
+        <button onclick="askAI()">Ask AI</button>
+        <button class="sec" onclick="proofreadSelected()">Proofread (LanguageTool)</button>
+      </div>
+      <div class="grid-2">
+        <div>
+          <div class="muted">Original</div>
+          <div id="origBox" class="diff-box"></div>
+        </div>
+        <div>
+          <div class="muted">AI Suggestion <span id="sugStatus" class="badge"></span></div>
+          <div id="sugBox" class="diff-box"></div>
+          <div id="rationaleBox" class="muted" style="margin-top:6px;"></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button class="ok" onclick="reviewChange('approve')">Approve</button>
+        <button class="bad" onclick="reviewChange('reject')">Reject</button>
+        <button onclick="applyChange()">Apply Approved Change (UNO)</button>
+      </div>
+    </div>
+
+    <!-- Proofread & Versions -->
+    <div class="grid-2">
+      <div class="card">
+        <h3>5. LanguageTool Proofread Matches</h3>
+        <div id="matches" class="muted">No proofread run yet.</div>
+      </div>
+      <div class="card">
+        <h3>6. Version History</h3>
+        <div id="versions" class="muted">No versions loaded.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token = "";
+    let currentDocId = "";
+    let selectedIdx = 0;
+    let selectedText = "";
+    let currentSuggestionId = "";
+
+    const setStatus = (msg) => { document.getElementById("status").textContent = msg; };
+    const headers = () => ({ "Authorization": `Bearer ${token}`, "Content-Type": "application/json" });
+
+    async function login() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      const r = await fetch("/api/v1/auth/login", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ email, password }) });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Login failed: ${data.detail}`);
+      token = data.access_token;
+      document.getElementById("authBadge").textContent = `${email} (${data.role})`;
+      setStatus("Signed in successfully.");
+    }
+
+    async function uploadDoc() {
+      const f = document.getElementById("fileInput").files[0];
+      if (!f) return setStatus("Choose a file first.");
+      const fd = new FormData();
+      fd.append("file", f);
+      const r = await fetch("/api/v1/documents/import", { method: "POST", headers: { "Authorization": `Bearer ${token}` }, body: fd });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Upload failed: ${data.detail}`);
+      currentDocId = data.id;
+      document.getElementById("docInfo").textContent = `(${data.title} — ${data.id.slice(0,8)})`;
+      setStatus("Document imported (v1).");
+      renderVersions(data.versions || []);
+      await loadParagraphs();
+    }
+
+    async function loadParagraphs() {
+      if (!currentDocId) return;
+      const r = await fetch(`/api/v1/documents/${currentDocId}/paragraphs`, { headers: { "Authorization": `Bearer ${token}` } });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Paragraph load error: ${data.detail}`);
+      const el = document.getElementById("paragraphs");
+      el.innerHTML = "";
+      data.paragraphs.forEach(p => {
+        const div = document.createElement("div");
+        div.className = "para" + (p.index === selectedIdx ? " active" : "");
+        div.textContent = `[${p.index}] ${p.text}`;
+        div.onclick = () => { selectedIdx = p.index; selectedText = p.text; loadParagraphs(); };
+        el.appendChild(div);
+      });
+      if (data.paragraphs[selectedIdx]) selectedText = data.paragraphs[selectedIdx].text;
+    }
+
+    async function askAI() {
+      if (!currentDocId) return setStatus("Upload a document first.");
+      const instruction = document.getElementById("instruction").value;
+      setStatus("Calling local Ollama...");
+      const r = await fetch(`/api/v1/documents/${currentDocId}/ai/suggest`, {
+        method: "POST", headers: headers(),
+        body: JSON.stringify({ paragraph_index: selectedIdx, instruction })
+      });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`AI Suggest error (${r.status}): ${data.detail}`);
+      currentSuggestionId = data.suggestion_id;
+      document.getElementById("origBox").textContent = data.original_text;
+      document.getElementById("sugBox").textContent = data.suggested_text;
+      document.getElementById("rationaleBox").textContent = `Rationale: ${data.rationale}`;
+      document.getElementById("sugStatus").textContent = data.status;
+      setStatus("AI suggestion proposed. Review and Approve before applying.");
+    }
+
+    async function reviewChange(decision) {
+      if (!currentSuggestionId) return;
+      const r = await fetch(`/api/v1/documents/${currentDocId}/changes/${currentSuggestionId}/review`, {
+        method: "POST", headers: headers(), body: JSON.stringify({ decision, comment: `${decision} via UI` })
+      });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Review error: ${data.detail}`);
+      document.getElementById("sugStatus").textContent = data.status;
+      setStatus(`Suggestion ${data.status}.`);
+    }
+
+    async function applyChange() {
+      if (!currentSuggestionId) return;
+      const r = await fetch(`/api/v1/documents/${currentDocId}/changes/${currentSuggestionId}/apply`, { method: "POST", headers: headers() });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Apply error (${r.status}): ${data.detail}`);
+      document.getElementById("sugStatus").textContent = data.status;
+      setStatus(`Applied! Created v${data.version_no} (sha256: ${data.sha256.slice(0,12)}...)`);
+      await refreshVersions();
+      await loadParagraphs();
+    }
+
+    async function proofreadSelected() {
+      if (!currentDocId || !selectedText) return setStatus("Select a paragraph first.");
+      const r = await fetch(`/api/v1/documents/${currentDocId}/proofread`, {
+        method: "POST", headers: headers(), body: JSON.stringify({ text: selectedText, language: "en-US" })
+      });
+      const data = await r.json();
+      const box = document.getElementById("matches");
+      if (!data.available) { box.textContent = "LanguageTool unavailable (you can keep editing)."; return; }
+      if (!data.matches.length) { box.textContent = "No grammar/spelling issues found."; return; }
+      box.innerHTML = data.matches.map((m, i) => `
+        <div class="para">
+          <div><b>${m.message}</b> (offset ${m.offset}, len ${m.length})</div>
+          <div class="muted">Suggestions: ${m.replacements.join(", ") || "none"}</div>
+        </div>
+      `).join("");
+    }
+
+    async function exportPdf() {
+      if (!currentDocId) return;
+      const r = await fetch(`/api/v1/documents/${currentDocId}/export`, { method: "POST", headers: headers() });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Export failed: ${data.detail}`);
+      setStatus(`PDF exported for v${data.version_no} at ${data.pdf_path}`);
+    }
+
+    async function refreshVersions() {
+      const r = await fetch(`/api/v1/documents/${currentDocId}/versions`, { headers: { "Authorization": `Bearer ${token}` } });
+      renderVersions(await r.json());
+    }
+
+    function renderVersions(versions) {
+      const el = document.getElementById("versions");
+      el.innerHTML = versions.map(v => `
+        <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+          <span>v${v.version_no} — ${v.reason} <span class="muted">(${v.sha256.slice(0,10)})</span></span>
+          <button class="sec" onclick="restoreVersion('${v.id}')">Restore</button>
+        </div>
+      `).join("");
+    }
+
+    async function restoreVersion(vid) {
+      const r = await fetch(`/api/v1/documents/${currentDocId}/restore/${vid}`, { method: "POST", headers: headers() });
+      const data = await r.json();
+      if (!r.ok) return setStatus(`Restore failed: ${data.detail}`);
+      setStatus(`Restored as v${data.version_no}.`);
+      await refreshVersions();
+      await loadParagraphs();
+    }
+  </script>
+</body>
+</html>

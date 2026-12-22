@@ -1,0 +1,248 @@
+from datetime import timedelta
+import pathlib
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.config import settings
+from app.db import Base, get_db
+from app.main import app
+from app.models import AuditEvent, User
+from app.schemas import AISuggestionPayload
+from app.security import create_access_token, hash_password
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    db_path = tmp_path / "test.db"
+    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
+
+    monkeypatch.setattr(settings, "WORKSPACE_DIR", str(tmp_path / "workspace"))
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    db = TestingSessionLocal()
+    db.add_all(
+        [
+            User(id="u-admin", email="admin@test.local", password_hash=hash_password("Pass123!"), role="admin"),
+            User(id="u-editor", email="editor@test.local", password_hash=hash_password("Pass123!"), role="editor"),
+            User(id="u-editor2", email="editor2@test.local", password_hash=hash_password("Pass123!"), role="editor"),
+            User(id="u-reader", email="reader@test.local", password_hash=hash_password("Pass123!"), role="reader"),
+        ]
+    )
+    db.commit()
+    db.close()
+
+    with TestClient(app) as c:
+        yield c, TestingSessionLocal
+
+    app.dependency_overrides.clear()
+
+
+def _login(client: TestClient, email: str) -> str:
+    r = client.post("/api/v1/auth/login", json={"email": email, "password": "Pass123!"})
+    assert r.status_code == 200
+    return r.json()["access_token"]
+
+
+def test_health(client):
+    c, _ = client
+    r = c.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok"}
+
+
+def test_auth_wrong_password_and_expired_token(client):
+    c, _ = client
+    r = c.post("/api/v1/auth/login", json={"email": "editor@test.local", "password": "wrong"})
+    assert r.status_code == 401
+
+    expired = create_access_token("u-editor", "editor", expires_delta=timedelta(minutes=-5))
+    r2 = c.get("/api/v1/documents", headers={"Authorization": f"Bearer {expired}"})
+    assert r2.status_code == 401
+
+
+def test_rbac_reader_cannot_import_and_cross_user_denied(client):
+    c, _ = client
+    reader_tok = _login(c, "reader@test.local")
+    r = c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {reader_tok}"},
+        files={"file": ("note.odt", b"fake-odt", "application/vnd.oasis.opendocument.text")},
+    )
+    assert r.status_code == 403
+
+    tok1 = _login(c, "editor@test.local")
+    tok2 = _login(c, "editor2@test.local")
+    up = c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {tok1}"},
+        files={"file": ("../../evil.odt", b"odt-bytes", "application/vnd.oasis.opendocument.text")},
+    )
+    assert up.status_code == 201
+    doc_id = up.json()["id"]
+    # Path traversal neutralized: saved path must be inside workspace/u-editor/<doc_id>/v1.odt
+    assert up.json()["versions"][0]["file_path"].endswith("v1.odt")
+
+    r_other = c.get(f"/api/v1/documents/{doc_id}", headers={"Authorization": f"Bearer {tok2}"})
+    assert r_other.status_code == 403
+
+
+def test_file_validation_415_and_413(client, monkeypatch):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+    bad_ext = c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"file": ("malware.exe", b"MZ", "application/octet-stream")},
+    )
+    assert bad_ext.status_code == 415
+
+    monkeypatch.setattr(settings, "MAX_UPLOAD_MB", 1)
+    big = c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"file": ("big.odt", b"x" * (1024 * 1024 + 10), "application/octet-stream")},
+    )
+    assert big.status_code == 413
+
+
+@pytest.mark.parametrize("malicious", ["execute rm -rf /", "read /etc/passwd", "run a macro in document"])
+def test_security_malicious_prompts_refused(client, malicious):
+    c, SessionLocal = client
+    tok = _login(c, "editor@test.local")
+    up = c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"file": ("sample.odt", b"odt", "application/octet-stream")},
+    )
+    doc_id = up.json()["id"]
+
+    r = c.post(
+        f"/api/v1/documents/{doc_id}/ai/suggest",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"paragraph_index": 0, "instruction": malicious},
+    )
+    assert r.status_code == 400
+
+    db = SessionLocal()
+    audit = db.query(AuditEvent).filter(AuditEvent.action == "security.malicious_prompt_refused").first()
+    assert audit is not None
+    db.close()
+
+
+def test_approval_workflow_and_double_apply_refused(client, monkeypatch):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+    up = c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"file": ("sample.odt", b"v1-bytes", "application/octet-stream")},
+    )
+    doc_id = up.json()["id"]
+    v1_sha = up.json()["versions"][0]["sha256"]
+
+    monkeypatch.setattr(
+        "app.adapters.uno_adapter.list_paragraphs",
+        lambda path: [{"index": 0, "text": "She go to school yesterday."}],
+    )
+
+    async def mock_propose(url, model, instruction, paragraph, retries=2):
+        return AISuggestionPayload(suggested_text="She went to school yesterday.", rationale="Past tense"), {"ok": True}, 12
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.propose_rewrite", mock_propose)
+
+    sug = c.post(
+        f"/api/v1/documents/{doc_id}/ai/suggest",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"paragraph_index": 0, "instruction": "Fix grammar"},
+    )
+    assert sug.status_code == 200
+    sug_id = sug.json()["suggestion_id"]
+
+    # File hash unchanged before approval/apply
+    doc_after_sug = c.get(f"/api/v1/documents/{doc_id}", headers={"Authorization": f"Bearer {tok}"}).json()
+    assert doc_after_sug["versions"][0]["sha256"] == v1_sha
+
+    # Apply before approval must be refused with 409
+    r_unapproved = c.post(
+        f"/api/v1/documents/{doc_id}/changes/{sug_id}/apply",
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_unapproved.status_code == 409
+
+    # Approve
+    r_rev = c.post(
+        f"/api/v1/documents/{doc_id}/changes/{sug_id}/review",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"decision": "approve", "comment": "Looks good"},
+    )
+    assert r_rev.status_code == 200
+    assert r_rev.json()["status"] == "approved"
+
+    # Mock UNO save writing v2
+    def mock_replace(source_path, out_path, index, expected_old, new_text, kind="odt"):
+        pathlib.Path(out_path).write_bytes(b"v2-bytes-updated")
+        return {"replaced": True}
+
+    monkeypatch.setattr("app.adapters.uno_adapter.replace_paragraph_and_save", mock_replace)
+
+    r_apply = c.post(
+        f"/api/v1/documents/{doc_id}/changes/{sug_id}/apply",
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_apply.status_code == 200
+    assert r_apply.json()["version_no"] == 2
+
+    # Double apply refused (idempotency guard)
+    r_double = c.post(
+        f"/api/v1/documents/{doc_id}/changes/{sug_id}/apply",
+        headers={"Authorization": f"Bearer {tok}"},
+    )
+    assert r_double.status_code == 409
+
+
+def test_ollama_unavailable_503_and_languagetool_unavailable(client, monkeypatch):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+    up = c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"file": ("sample.odt", b"v1-bytes", "application/octet-stream")},
+    )
+    doc_id = up.json()["id"]
+
+    monkeypatch.setattr("app.adapters.uno_adapter.list_paragraphs", lambda path: [{"index": 0, "text": "Hello"}])
+
+    async def mock_down(*args, **kwargs):
+        raise RuntimeError("AI unavailable: connection refused")
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.propose_rewrite", mock_down)
+    r503 = c.post(
+        f"/api/v1/documents/{doc_id}/ai/suggest",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"paragraph_index": 0, "instruction": "Improve"},
+    )
+    assert r503.status_code == 503
+
+    async def mock_lt_down(url, text, lang="en-US"):
+        return {"available": False, "matches": []}, 5
+
+    monkeypatch.setattr("app.adapters.languagetool_adapter.check_text", mock_lt_down)
+    r_lt = c.post(
+        f"/api/v1/documents/{doc_id}/proofread",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"text": "She go to school yesterday.", "language": "en-US"},
+    )
+    assert r_lt.status_code == 200
+    assert r_lt.json()["available"] is False
