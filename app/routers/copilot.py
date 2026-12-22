@@ -148,60 +148,6 @@ def apply_theme_to_document(
     return doc
 
 
-@router.post("/documents/{doc_id}/execute-plan", response_model=DocumentOut)
-def execute_approved_edit_plan(
-    doc_id: str,
-    plan: EditActionPlan,
-    current_user: User = Depends(require_role("admin", "editor")),
-    db: Session = Depends(get_db),
-):
-    doc = get_owned_document(doc_id, current_user, db)
-    cur_ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
-    if not cur_ver:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document version not found")
-
-    next_no = max((v.version_no for v in doc.versions), default=0) + 1
-    next_path = safe_path(settings.WORKSPACE_DIR, doc.owner_id, doc.id, next_no, doc.format)
-    try:
-        uno_adapter.execute_edit_plan(
-            cur_ver.file_path,
-            next_path,
-            plan.model_dump(),
-            kind=doc.format if doc.format in {"odt", "docx"} else "odt",
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"UNO edit plan failed: {exc}")
-
-    digest = sha256_of(next_path)
-    new_ver = DocumentVersion(
-        document_id=doc.id,
-        version_no=next_no,
-        file_path=str(next_path),
-        sha256=digest,
-        created_by=current_user.id,
-        reason=f"copilot_edit:{plan.action}",
-    )
-    db.add(new_ver)
-    db.flush()
-    doc.current_version_id = new_ver.id
-
-    db.add(
-        ChatMessage(
-            user_id=current_user.id,
-            document_id=doc.id,
-            version_id=new_ver.id,
-            role="system",
-            intent="edit_doc",
-            content=f"Permission granted & applied '{plan.summary}' -> v{next_no}.",
-            payload_json={"version_no": next_no, "sha256": digest},
-        )
-    )
-    log_audit(db, actor_id=current_user.id, action="copilot.edit_plan_executed", document_id=doc.id, details={"action": plan.action, "version_no": next_no})
-    db.commit()
-    db.refresh(doc)
-    return doc
-
-
 @router.post("/chat", response_model=ChatMessageOut)
 async def copilot_chat(
     payload: ChatTurnRequest,
