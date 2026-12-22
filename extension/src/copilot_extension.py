@@ -601,7 +601,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 "VScroll": True,
                 "BackgroundColor": 0x131417,
                 "TextColor": 0xECEEF2,
-                "Text": "✦ Antigravity Copilot (Local-First)\nWorked on: Ready • Human Approval Gate\n\nAsk anything, or click 'Full UI ↗' for the full web workspace.",
+                "Text": "✦ LibreOffice AI Copilot (Local-First)\nWorked on: Ready • Human Approval Gate\n\nAsk anything, or click 'Full UI ↗' for the full web workspace.",
             },
         )
         btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
