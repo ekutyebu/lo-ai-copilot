@@ -10,7 +10,7 @@
           <value>toolpanel</value>
         </prop>
         <prop oor:name="Name" oor:type="xs:string">
-          <value>CopilotPanel</value>
+          <value>org.group11.loaicopilot.CopilotPanel</value>
         </prop>
         <prop oor:name="Module" oor:type="xs:string">
           <value>com.sun.star.text.TextDocument</value>

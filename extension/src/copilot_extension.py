@@ -152,10 +152,22 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
                 if decks.hasByName("CopilotDeck"):
                     decks.getByName("CopilotDeck").activate(True)
                     return
-            except Exception:
-                pass
-            self._open_chat_dialog()
-            return
+                _msgbox(
+                    self.ctx,
+                    self.frame,
+                    "AI Copilot Sidebar",
+                    "Open the Sidebar (Ctrl+F5) and click the 'AI Copilot' tab on the right edge.",
+                )
+                return
+            except Exception as exc:
+                _msgbox(
+                    self.ctx,
+                    self.frame,
+                    "AI Copilot Sidebar",
+                    f"Press Ctrl+F5 to show the LibreOffice Sidebar and select 'AI Copilot'.\n({exc})",
+                    WARNINGBOX,
+                )
+                return
         if url.Path == "settings":
             self._open_settings_dialog()
             return
@@ -523,11 +535,12 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         smgr = ctx.ServiceManager
         toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
 
-        # Create embedded UnoControlDialog inside parent_win
+        # Create embedded UnoControlDialog inside parent_win (never a top-level popup)
         dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
         dlg_model.Width = 170
         dlg_model.Height = 310
         dlg_model.BackgroundColor = 0xF5F6F8
+        dlg_model.DesktopAsParent = False
 
         cfg = _load_cfg()
         _add_ctrl(dlg_model, "FixedText", "lblStatus", 4, 4, 162, 10, {"Label": f"● {cfg['ollama_model']} • Local-First", "TextColor": 0x1B6AC9})

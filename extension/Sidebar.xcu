@@ -41,7 +41,7 @@
           <value oor:separator=";">Writer, any, visible</value>
         </prop>
         <prop oor:name="ImplementationURL" oor:type="xs:string">
-          <value>private:resource/toolpanel/org.group11.loaicopilot/CopilotPanel</value>
+          <value>private:resource/toolpanel/org.group11.loaicopilot.CopilotPanel</value>
         </prop>
         <prop oor:name="OrderIndex" oor:type="xs:int">
           <value>100</value>
