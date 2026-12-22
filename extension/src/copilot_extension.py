@@ -677,6 +677,71 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             btn_approve.setEnable(has_pending)
             btn_reject.setEnable(has_pending)
 
+        def _active_doc_paragraphs():
+            ctrl = frame.getController()
+            doc = ctrl.getModel() if ctrl else None
+            if not doc or not doc.supportsService("com.sun.star.text.TextDocument"):
+                return None, []
+            out = []
+            idx = 0
+            enum = doc.Text.createEnumeration()
+            while enum.hasMoreElements():
+                el = enum.nextElement()
+                if el.supportsService("com.sun.star.text.Paragraph"):
+                    out.append({"index": idx, "text": el.String})
+                    idx += 1
+            return doc, out
+
+        def _apply_edit_to_active_doc(edit_plan):
+            ctrl = frame.getController()
+            doc = ctrl.getModel() if ctrl else None
+            if not doc or not doc.supportsService("com.sun.star.text.TextDocument"):
+                raise RuntimeError("No active Writer document.")
+            act = edit_plan.get("action")
+            if act == "replace_paragraph":
+                target_idx = int(edit_plan.get("paragraph_index", 0))
+                idx = 0
+                enum = doc.Text.createEnumeration()
+                while enum.hasMoreElements():
+                    el = enum.nextElement()
+                    if el.supportsService("com.sun.star.text.Paragraph"):
+                        if idx == target_idx:
+                            el.String = edit_plan.get("new_text", "")
+                            return
+                        idx += 1
+                raise IndexError("Paragraph not found")
+            elif act == "append_paragraph":
+                from com.sun.star.text.ControlCharacter import PARAGRAPH_BREAK
+                cursor = doc.Text.createTextCursor()
+                cursor.gotoEnd(False)
+                doc.Text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+                doc.Text.insertString(cursor, edit_plan.get("new_text", ""), False)
+            elif act == "find_replace":
+                desc = doc.createReplaceDescriptor()
+                desc.SearchString = edit_plan.get("find_text", "")
+                desc.ReplaceString = edit_plan.get("replace_text", "")
+                doc.replaceAll(desc)
+
+        def _apply_theme_to_active_doc(theme):
+            ctrl = frame.getController()
+            doc = ctrl.getModel() if ctrl else None
+            if not doc or not doc.supportsService("com.sun.star.text.TextDocument"):
+                return
+            p_styles = doc.StyleFamilies.getByName("ParagraphStyles")
+            primary = int(str(theme.get("primary_color", "#1E3A8A")).lstrip("#"), 16)
+            accent = int(str(theme.get("accent_color", "#0EA5E9")).lstrip("#"), 16)
+            if p_styles.hasByName("Heading 1"):
+                st = p_styles.getByName("Heading 1")
+                st.CharFontName = theme.get("heading_font", "Liberation Sans")
+                st.CharColor = primary
+            if p_styles.hasByName("Heading 2"):
+                st = p_styles.getByName("Heading 2")
+                st.CharFontName = theme.get("heading_font", "Liberation Sans")
+                st.CharColor = accent
+            if p_styles.hasByName("Standard"):
+                st = p_styles.getByName("Standard")
+                st.CharFontName = theme.get("body_font", "Liberation Serif")
+
         def on_send():
             msg = txt_in.getText().strip()
             if not msg:
@@ -687,6 +752,38 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             append_block(msg, role="user")
             try:
                 tok = _login_token(c)
+                if mode == "edit_doc":
+                    _, paras = _active_doc_paragraphs()
+                    preview = "\n".join(f"[{p['index']}] {p['text'][:220]}" for p in paras[:12])
+                    ol_res = _http_json(
+                        f"{c['ollama_url'].rstrip('/')}/api/chat",
+                        {
+                            "model": c["ollama_model"],
+                            "stream": False,
+                            "format": {
+                                "type": "object",
+                                "properties": {
+                                    "summary": {"type": "string"},
+                                    "action": {"type": "string", "enum": ["replace_paragraph", "append_paragraph", "find_replace"]},
+                                    "paragraph_index": {"type": "integer"},
+                                    "new_text": {"type": "string"},
+                                    "find_text": {"type": "string"},
+                                    "replace_text": {"type": "string"},
+                                },
+                                "required": ["summary", "action"],
+                            },
+                            "messages": [
+                                {"role": "system", "content": "Return ONLY JSON for a safe LibreOffice edit plan."},
+                                {"role": "user", "content": f"Paragraphs:\n{preview}\n\nRequest: {msg}"},
+                            ],
+                        },
+                        method="POST",
+                    )
+                    edit_plan = json.loads(ol_res["message"]["content"])
+                    append_block(f"✦ Proposed Edit ({edit_plan.get('action')}):\n{edit_plan.get('summary')}\n\nClick '✓ Grant Permission & Apply'.", role="assistant")
+                    set_pending(None, None, edit_plan)
+                    return
+
                 res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
                 extra = res.get("payload_json") or {}
                 plan = extra.get("plan")
@@ -708,7 +805,11 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             try:
                 tok = _login_token(c)
                 base = c["api_url"].rstrip("/")
-                if self._last_plan:
+                if self._last_edit_plan:
+                    _apply_edit_to_active_doc(self._last_edit_plan)
+                    append_block(f"✓ Applied edit: {self._last_edit_plan.get('summary')}", role="assistant")
+                    set_pending(None, None, None)
+                elif self._last_plan:
                     doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
                     file_path = doc_res["versions"][0]["file_path"]
                     append_block(f"✓ Built '{doc_res['title']}' (v1.odt)", role="assistant")
@@ -717,7 +818,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
                     t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
-                    append_block(f"✓ Saved theme '{t_res['name']}'", role="assistant")
+                    _apply_theme_to_active_doc(self._last_theme)
+                    append_block(f"✓ Saved & applied theme '{t_res['name']}'", role="assistant")
                     set_pending(None, None, None)
             except Exception as exc:
                 append_block(f"⚠ APPROVE ERROR: {exc}", role="assistant")

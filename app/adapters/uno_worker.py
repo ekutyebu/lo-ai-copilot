@@ -36,11 +36,29 @@ def open_doc(desktop, path):
 def list_paragraphs(doc):
     out = []
     i = 0
-    enum = doc.Text.createEnumeration()
-    while enum.hasMoreElements():
-        el = enum.nextElement()
-        if el.supportsService("com.sun.star.text.Paragraph"):
-            out.append({"index": i, "text": el.String})
+    if doc.supportsService("com.sun.star.text.TextDocument"):
+        enum = doc.Text.createEnumeration()
+        while enum.hasMoreElements():
+            el = enum.nextElement()
+            if el.supportsService("com.sun.star.text.Paragraph"):
+                out.append({"index": i, "text": el.String})
+                i += 1
+    elif doc.supportsService("com.sun.star.sheet.SpreadsheetDocument"):
+        sheets = doc.Sheets
+        for s_idx in range(sheets.Count):
+            sheet = sheets.getByIndex(s_idx)
+            out.append({"index": i, "text": f"[Sheet: {sheet.Name}]"})
+            i += 1
+    elif doc.supportsService("com.sun.star.presentation.PresentationDocument"):
+        pages = doc.DrawPages
+        for p_idx in range(pages.Count):
+            page = pages.getByIndex(p_idx)
+            texts = []
+            for sh_idx in range(page.Count):
+                sh = page.getByIndex(sh_idx)
+                if hasattr(sh, "String") and sh.String:
+                    texts.append(sh.String)
+            out.append({"index": i, "text": f"[Slide {p_idx + 1}] " + " | ".join(texts)})
             i += 1
     return out
 
