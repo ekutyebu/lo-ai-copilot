@@ -304,3 +304,33 @@ def test_copilot_chat_build_theme_settings_and_history(client, monkeypatch):
     hist = c.get("/api/v1/copilot/history", headers={"Authorization": f"Bearer {tok}"})
     assert hist.status_code == 200
     assert len(hist.json()) >= 2
+
+
+def test_offline_rag_retrieves_owned_snippets(client, monkeypatch):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+    c.post(
+        "/api/v1/documents/import",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"file": ("quarterly.odt", b"odt-bytes", "application/octet-stream")},
+    )
+    monkeypatch.setattr(
+        "app.adapters.uno_adapter.list_paragraphs",
+        lambda path: [{"index": 0, "text": "Our quarterly budget allocation is 50000 USD."}],
+    )
+
+    captured = {}
+
+    async def mock_chat(url, model, message):
+        captured["prompt"] = message
+        return "Based on your quarterly document, the budget is 50000 USD."
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.chat_reply", mock_chat)
+    r = c.post(
+        "/api/v1/copilot/chat",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"message": "What is our quarterly budget allocation?", "mode": "chat"},
+    )
+    assert r.status_code == 200
+    assert "quarterly" in captured["prompt"].lower()
+    assert "quarterly" in r.json()["payload_json"]["rag_sources"]

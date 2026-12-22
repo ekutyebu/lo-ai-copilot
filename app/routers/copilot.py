@@ -19,6 +19,7 @@ from app.schemas import (
 )
 from app.security import check_malicious_prompt, get_current_user, get_owned_document, require_role
 from app.services.audit import log_audit
+from app.services.rag import retrieve_relevant_snippets
 from app.services.storage import safe_path, sha256_of
 
 router = APIRouter(prefix="/api/v1/copilot", tags=["copilot"])
@@ -181,10 +182,17 @@ async def copilot_chat(
     db.flush()
 
     try:
+        snippets = retrieve_relevant_snippets(current_user.id, payload.message, db, top_k=3)
+        rag_ctx = ""
+        if snippets:
+            rag_ctx = "\n\nRelevant workspace context:\n" + "\n".join(
+                f"- [{s['document_title']}]: {s['snippet']}" for s in snippets
+            )
+
         if intent == "generate_doc":
-            plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
+            plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message + rag_ctx)
             reply = f"Proposed document blueprint: '{plan.title}' ({len(plan.blocks)} blocks). Grant permission to build."
-            extra = {"plan": plan.model_dump(), "latency_ms": ms}
+            extra = {"plan": plan.model_dump(), "latency_ms": ms, "rag_sources": [s["document_title"] for s in snippets]}
         elif intent == "create_theme":
             theme, ms = await ollama_adapter.propose_theme(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
             reply = f"Proposed theme '{theme.name}' ({theme.primary_color} / {theme.accent_color}, {theme.heading_font}). Grant permission to save."
@@ -197,8 +205,8 @@ async def copilot_chat(
             reply = f"Proposed edit ({edit_plan.action}): {edit_plan.summary}. Grant permission to apply."
             extra = {"edit_plan": edit_plan.model_dump(), "document_id": doc.id, "latency_ms": ms}
         else:
-            reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
-            extra = {}
+            reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message + rag_ctx)
+            extra = {"rag_sources": [s["document_title"] for s in snippets]} if snippets else {}
     except RuntimeError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))

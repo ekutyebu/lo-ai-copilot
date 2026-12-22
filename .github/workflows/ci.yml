@@ -1,0 +1,45 @@
+name: CI & Build OXT
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Pytest suite
+        run: pytest -v --tb=short
+
+      - name: Validate XML and package .oxt extension
+        run: |
+          python -c "
+          import pathlib, zipfile, xml.etree.ElementTree as ET
+          ext = pathlib.Path('extension')
+          for f in list(ext.rglob('*.xml')) + list(ext.rglob('*.xcu')):
+              ET.parse(f)
+          pathlib.Path('dist').mkdir(exist_ok=True)
+          with zipfile.ZipFile('dist/lo-ai-copilot.oxt', 'w', zipfile.ZIP_DEFLATED) as zf:
+              for p in sorted(ext.rglob('*')):
+                  if p.is_file():
+                      zf.write(p, p.relative_to(ext).as_posix())
+          print('Built dist/lo-ai-copilot.oxt')
+          "
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lo-ai-copilot-oxt
+          path: dist/lo-ai-copilot.oxt
