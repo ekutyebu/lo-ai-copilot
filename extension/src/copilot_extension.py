@@ -640,7 +640,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             txt_in.setText("")
             c = _load_cfg()
             mode = cmb_mode.getSelectedItem() or "auto"
-            append_block(f"▶ YOU ({mode})\n{msg}")
+            append_block(f"━━ [YOU] ({mode}) ━━━━━━━━━━━━\n{msg}")
             try:
                 tok = _login_token(c)
                 res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
@@ -648,7 +648,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 plan = extra.get("plan")
                 theme = extra.get("theme")
                 edit_plan = extra.get("edit_plan")
-                lines = [f"✦ COPILOT\n{res['content']}"]
+                lines = [f"✦ [AI COPILOT] ────────────────\n{res['content']}"]
                 if plan:
                     for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
                         lines.append(f"  {idx}. [{b.get('type')}] {(b.get('text') or '')[:36]}")
