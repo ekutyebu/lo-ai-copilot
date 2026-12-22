@@ -19,9 +19,17 @@ def _run_worker(payload: dict, timeout_sec: int = 30) -> dict:
             from app.adapters import uno_worker
 
             desktop = uno_worker.connect(payload["host"], payload["port"])
+            action = payload["action"]
+            if action == "build_document":
+                return uno_worker.build_document_from_plan(
+                    desktop,
+                    payload["plan"],
+                    payload.get("theme"),
+                    payload["out_path"],
+                    payload.get("kind", "odt"),
+                )
             doc = uno_worker.open_doc(desktop, payload["path"])
             try:
-                action = payload["action"]
                 if action == "list_paragraphs":
                     return uno_worker.list_paragraphs(doc)
                 if action == "replace_and_save":
@@ -33,6 +41,10 @@ def _run_worker(payload: dict, timeout_sec: int = 30) -> dict:
                     )
                     uno_worker.save_as(doc, payload["out_path"], payload.get("kind", "odt"))
                     return {"replaced": True, "out_path": payload["out_path"]}
+                if action == "apply_theme":
+                    uno_worker.apply_theme_to_doc(doc, payload["theme"])
+                    uno_worker.save_as(doc, payload["out_path"], payload.get("kind", "odt"))
+                    return {"themed": True, "out_path": payload["out_path"]}
                 if action == "export_pdf":
                     uno_worker.save_as(doc, payload["out_path"], "pdf")
                     return {"exported": True, "out_path": payload["out_path"]}
@@ -106,5 +118,33 @@ def export_pdf(source_path: pathlib.Path | str, out_path: pathlib.Path | str) ->
             "port": settings.UNO_PORT,
             "path": str(pathlib.Path(source_path).resolve()),
             "out_path": str(pathlib.Path(out_path).resolve()),
+        }
+    )
+
+
+def build_document(out_path: pathlib.Path | str, plan: dict, theme: dict | None = None, kind: str = "odt") -> dict:
+    return _run_worker(
+        {
+            "action": "build_document",
+            "host": settings.UNO_HOST,
+            "port": settings.UNO_PORT,
+            "out_path": str(pathlib.Path(out_path).resolve()),
+            "plan": plan,
+            "theme": theme,
+            "kind": kind,
+        }
+    )
+
+
+def apply_theme(source_path: pathlib.Path | str, out_path: pathlib.Path | str, theme: dict, kind: str = "odt") -> dict:
+    return _run_worker(
+        {
+            "action": "apply_theme",
+            "host": settings.UNO_HOST,
+            "port": settings.UNO_PORT,
+            "path": str(pathlib.Path(source_path).resolve()),
+            "out_path": str(pathlib.Path(out_path).resolve()),
+            "theme": theme,
+            "kind": kind,
         }
     )

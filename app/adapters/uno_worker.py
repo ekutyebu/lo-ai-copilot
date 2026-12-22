@@ -72,14 +72,135 @@ def save_as(doc, out_path, kind):
     )
 
 
+def _hex_to_int(hex_str, default=0x1E3A8A):
+    try:
+        return int(str(hex_str).lstrip("#"), 16)
+    except Exception:
+        return default
+
+
+def apply_theme_to_doc(doc, theme):
+    if not theme:
+        return
+    p_styles = doc.StyleFamilies.getByName("ParagraphStyles")
+    primary = _hex_to_int(theme.get("primary_color", "#1E3A8A"), 0x1E3A8A)
+    accent = _hex_to_int(theme.get("accent_color", "#0EA5E9"), 0x0EA5E9)
+    h_font = theme.get("heading_font", "Liberation Sans")
+    b_font = theme.get("body_font", "Liberation Serif")
+    h_size = float(theme.get("heading_size_pt", 16))
+    b_size = float(theme.get("body_size_pt", 11))
+
+    if p_styles.hasByName("Title"):
+        st = p_styles.getByName("Title")
+        st.CharFontName = h_font
+        st.CharColor = primary
+        st.CharHeight = h_size + 6
+    if p_styles.hasByName("Heading 1"):
+        st = p_styles.getByName("Heading 1")
+        st.CharFontName = h_font
+        st.CharColor = primary
+        st.CharHeight = h_size
+    if p_styles.hasByName("Heading 2"):
+        st = p_styles.getByName("Heading 2")
+        st.CharFontName = h_font
+        st.CharColor = accent
+        st.CharHeight = max(11.0, h_size - 2)
+    if p_styles.hasByName("Standard"):
+        st = p_styles.getByName("Standard")
+        st.CharFontName = b_font
+        st.CharHeight = b_size
+
+
+def add_page_number_footer(doc):
+    try:
+        pg_styles = doc.StyleFamilies.getByName("PageStyles")
+        std = pg_styles.getByName("Standard")
+        std.FooterIsOn = True
+        footer_text = std.FooterText
+        cursor = footer_text.createTextCursor()
+        footer_text.insertString(cursor, "Page ", False)
+        field = doc.createInstance("com.sun.star.text.TextField.PageNumber")
+        footer_text.insertTextContent(cursor, field, False)
+    except Exception:
+        pass
+
+
+def build_document_from_plan(desktop, plan, theme, out_path, kind="odt"):
+    from com.sun.star.text.ControlCharacter import PARAGRAPH_BREAK
+
+    doc = desktop.loadComponentFromURL(
+        "private:factory/swriter", "_blank", 0, (pv("Hidden", True),)
+    )
+    try:
+        apply_theme_to_doc(doc, theme)
+        if plan.get("add_page_numbers", True):
+            add_page_number_footer(doc)
+
+        text = doc.Text
+        cursor = text.createTextCursor()
+
+        # Title
+        cursor.ParaStyleName = "Title"
+        text.insertString(cursor, plan.get("title", "Untitled Document"), False)
+        text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+
+        for block in plan.get("blocks", []):
+            btype = block.get("type", "paragraph")
+            if btype == "heading_1":
+                cursor.ParaStyleName = "Heading 1"
+                text.insertString(cursor, block.get("text", ""), False)
+                text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+            elif btype == "heading_2":
+                cursor.ParaStyleName = "Heading 2"
+                text.insertString(cursor, block.get("text", ""), False)
+                text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+            elif btype == "paragraph":
+                cursor.ParaStyleName = "Standard"
+                text.insertString(cursor, block.get("text", ""), False)
+                text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+            elif btype == "bullet_list":
+                cursor.ParaStyleName = "Standard"
+                for item in block.get("items", []):
+                    text.insertString(cursor, f"• {item}", False)
+                    text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+            elif btype == "table":
+                rows = block.get("rows", [])
+                if rows and rows[0]:
+                    num_rows = len(rows)
+                    num_cols = max(len(r) for r in rows)
+                    table = doc.createInstance("com.sun.star.text.TextTable")
+                    table.initialize(num_rows, num_cols)
+                    text.insertTextContent(cursor, table, False)
+                    for r_idx, row in enumerate(rows):
+                        for c_idx in range(num_cols):
+                            val = str(row[c_idx]) if c_idx < len(row) else ""
+                            col_letter = chr(ord("A") + c_idx)
+                            cell = table.getCellByName(f"{col_letter}{r_idx + 1}")
+                            cell.setString(val)
+                    cursor.gotoEnd(False)
+                    text.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+
+        save_as(doc, out_path, kind)
+        return {"built": True, "out_path": out_path}
+    finally:
+        doc.close(True)
+
+
 def main():
     req = json.loads(sys.stdin.read())
     action = req["action"]
     host = req.get("host", "127.0.0.1")
     port = int(req.get("port", 2002))
-    path = req["path"]
 
     desktop = connect(host, port)
+    if action == "build_document":
+        result = build_document_from_plan(
+            desktop, req["plan"], req.get("theme"), req["out_path"], req.get("kind", "odt")
+        )
+        print(json.dumps({"ok": True, "result": result}))
+        return
+
+    path = req["path"]
     doc = open_doc(desktop, path)
     try:
         if action == "list_paragraphs":
@@ -93,6 +214,10 @@ def main():
             )
             save_as(doc, req["out_path"], req.get("kind", "odt"))
             result = {"replaced": True, "out_path": req["out_path"]}
+        elif action == "apply_theme":
+            apply_theme_to_doc(doc, req["theme"])
+            save_as(doc, req["out_path"], req.get("kind", "odt"))
+            result = {"themed": True, "out_path": req["out_path"]}
         elif action == "export_pdf":
             save_as(doc, req["out_path"], "pdf")
             result = {"exported": True, "out_path": req["out_path"]}

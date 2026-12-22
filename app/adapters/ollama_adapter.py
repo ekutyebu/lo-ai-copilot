@@ -3,9 +3,11 @@ import time
 import httpx
 from pydantic import ValidationError
 
-from app.schemas import AISuggestionPayload
+from app.schemas import AISuggestionPayload, DocumentPlan, ThemeSpec
 
 SCHEMA = AISuggestionPayload.model_json_schema()
+DOC_PLAN_SCHEMA = DocumentPlan.model_json_schema()
+THEME_SCHEMA = ThemeSpec.model_json_schema()
 
 SYSTEM_PROMPT = (
     "You are a document editing assistant. Return ONLY JSON with the keys "
@@ -50,3 +52,67 @@ async def propose_rewrite(
                 await asyncio.sleep(2**attempt)
 
     raise RuntimeError(f"AI unavailable: {last_error}")
+
+
+async def _structured_chat(url: str, model: str, system: str, user_msg: str, schema: dict, model_cls, retries: int = 2):
+    payload = {
+        "model": model,
+        "stream": False,
+        "format": schema,
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user_msg},
+        ],
+    }
+    last_error: Exception | None = None
+    start = time.perf_counter()
+    for attempt in range(retries + 1):
+        try:
+            async with httpx.AsyncClient(timeout=90.0) as client:
+                response = await client.post(f"{url.rstrip('/')}/api/chat", json=payload)
+                response.raise_for_status()
+                raw_data = response.json()
+                validated = model_cls.model_validate_json(raw_data["message"]["content"])
+                return validated, int((time.perf_counter() - start) * 1000)
+        except (httpx.HTTPError, ValidationError, KeyError, ValueError) as exc:
+            last_error = exc
+            if attempt < retries:
+                await asyncio.sleep(2**attempt)
+    raise RuntimeError(f"AI unavailable: {last_error}")
+
+
+async def propose_document_plan(url: str, model: str, idea: str) -> tuple[DocumentPlan, int]:
+    sys_msg = (
+        "You are a LibreOffice document architect. Return ONLY JSON matching the schema. "
+        "Create well-structured sections using heading_1, heading_2, paragraph, bullet_list, and table blocks."
+    )
+    return await _structured_chat(url, model, sys_msg, f"Document request:\n{idea}", DOC_PLAN_SCHEMA, DocumentPlan)
+
+
+async def propose_theme(url: str, model: str, prompt: str) -> tuple[ThemeSpec, int]:
+    sys_msg = (
+        "You are a document typography and color theme designer. Return ONLY JSON matching the schema. "
+        "Use valid 6-digit hex colors like #1E3A8A and standard fonts like Liberation Sans or Liberation Serif."
+    )
+    return await _structured_chat(url, model, sys_msg, f"Theme request:\n{prompt}", THEME_SCHEMA, ThemeSpec)
+
+
+async def chat_reply(url: str, model: str, message: str) -> str:
+    payload = {
+        "model": model,
+        "stream": False,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are LibreOffice AI Copilot, a helpful local document assistant. Be concise and practical.",
+            },
+            {"role": "user", "content": message},
+        ],
+    }
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            r = await client.post(f"{url.rstrip('/')}/api/chat", json=payload)
+            r.raise_for_status()
+            return r.json()["message"]["content"]
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        raise RuntimeError(f"AI unavailable: {exc}")

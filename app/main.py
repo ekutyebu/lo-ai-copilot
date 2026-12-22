@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
 from app.config import settings
-from app.routers import auth, changes, documents
+from app.routers import auth, changes, copilot, documents
 
 
 @asynccontextmanager
@@ -32,6 +32,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(changes.router)
+app.include_router(copilot.router)
 
 _UI_FILE = pathlib.Path(__file__).resolve().parent.parent / "frontend" / "index.html"
 

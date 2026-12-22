@@ -1,0 +1,261 @@
+import uuid
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.adapters import ollama_adapter, uno_adapter
+from app.config import settings
+from app.db import get_db
+from app.models import ChatMessage, Document, DocumentVersion, ThemePreset, User
+from app.schemas import (
+    ChatMessageOut,
+    ChatTurnRequest,
+    CopilotSettingsOut,
+    CopilotSettingsUpdate,
+    DocumentOut,
+    DocumentPlan,
+    ThemePresetOut,
+    ThemeSpec,
+)
+from app.security import check_malicious_prompt, get_current_user, get_owned_document, require_role
+from app.services.audit import log_audit
+from app.services.storage import safe_path, sha256_of
+
+router = APIRouter(prefix="/api/v1/copilot", tags=["copilot"])
+
+
+@router.get("/settings", response_model=CopilotSettingsOut)
+def get_copilot_settings(current_user: User = Depends(get_current_user)):
+    return CopilotSettingsOut(
+        ollama_url=settings.OLLAMA_URL,
+        ollama_model=settings.OLLAMA_MODEL,
+        languagetool_url=settings.LANGUAGETOOL_URL,
+        uno_host=settings.UNO_HOST,
+        uno_port=settings.UNO_PORT,
+    )
+
+
+@router.put("/settings", response_model=CopilotSettingsOut)
+def update_copilot_settings(
+    payload: CopilotSettingsUpdate,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    old_ollama, old_lt = settings.OLLAMA_URL, settings.LANGUAGETOOL_URL
+    if payload.ollama_model is not None:
+        settings.OLLAMA_MODEL = payload.ollama_model
+    if payload.ollama_url is not None:
+        settings.OLLAMA_URL = payload.ollama_url
+    if payload.languagetool_url is not None:
+        settings.LANGUAGETOOL_URL = payload.languagetool_url
+    try:
+        settings.validate_local_privacy()
+    except RuntimeError as exc:
+        settings.OLLAMA_URL, settings.LANGUAGETOOL_URL = old_ollama, old_lt
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    log_audit(
+        db,
+        actor_id=current_user.id,
+        action="copilot.settings_updated",
+        details={"model": settings.OLLAMA_MODEL},
+    )
+    db.commit()
+    return get_copilot_settings(current_user)
+
+
+@router.get("/history", response_model=list[ChatMessageOut])
+def get_chat_history(
+    document_id: str | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    q = db.query(ChatMessage).filter(ChatMessage.user_id == current_user.id)
+    if document_id:
+        q = q.filter(ChatMessage.document_id == document_id)
+    return q.order_by(ChatMessage.created_at.asc()).limit(100).all()
+
+
+@router.get("/themes", response_model=list[ThemePresetOut])
+def list_themes(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(ThemePreset)
+        .filter(ThemePreset.owner_id == current_user.id)
+        .order_by(ThemePreset.created_at.desc())
+        .all()
+    )
+
+
+@router.post("/themes/save", response_model=ThemePresetOut, status_code=status.HTTP_201_CREATED)
+def save_theme_preset(
+    spec: ThemeSpec,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    preset = ThemePreset(
+        owner_id=current_user.id,
+        name=spec.name,
+        description=spec.description,
+        spec_json=spec.model_dump(),
+    )
+    db.add(preset)
+    log_audit(db, actor_id=current_user.id, action="theme.created", details={"name": spec.name})
+    db.commit()
+    db.refresh(preset)
+    return preset
+
+
+@router.post("/themes/{theme_id}/apply/{doc_id}", response_model=DocumentOut)
+def apply_theme_to_document(
+    theme_id: str,
+    doc_id: str,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    doc = get_owned_document(doc_id, current_user, db)
+    preset = db.query(ThemePreset).filter(ThemePreset.id == theme_id, ThemePreset.owner_id == current_user.id).first()
+    if not preset:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Theme preset not found")
+    cur_ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
+    if not cur_ver:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document version not found")
+
+    next_no = max((v.version_no for v in doc.versions), default=0) + 1
+    next_path = safe_path(settings.WORKSPACE_DIR, doc.owner_id, doc.id, next_no, doc.format)
+    try:
+        uno_adapter.apply_theme(cur_ver.file_path, next_path, preset.spec_json, kind=doc.format if doc.format in {"odt", "docx"} else "odt")
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"UNO theme apply failed: {exc}")
+
+    digest = sha256_of(next_path)
+    new_ver = DocumentVersion(
+        document_id=doc.id,
+        version_no=next_no,
+        file_path=str(next_path),
+        sha256=digest,
+        created_by=current_user.id,
+        reason=f"theme:{preset.name}",
+    )
+    db.add(new_ver)
+    db.flush()
+    doc.current_version_id = new_ver.id
+    log_audit(db, actor_id=current_user.id, action="theme.applied", document_id=doc.id, details={"theme": preset.name, "version_no": next_no})
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+@router.post("/chat", response_model=ChatMessageOut)
+async def copilot_chat(
+    payload: ChatTurnRequest,
+    current_user: User = Depends(require_role("admin", "editor", "reviewer")),
+    db: Session = Depends(get_db),
+):
+    check_malicious_prompt(payload.message, current_user.id, payload.document_id, db)
+
+    intent = payload.mode
+    if intent == "auto":
+        low = payload.message.lower()
+        if any(k in low for k in ("theme", "palette", "color scheme", "font style")):
+            intent = "create_theme"
+        elif any(k in low for k in ("create a document", "write a document", "generate a", "draft a", "build a", "proposal", "report", "letter", "agenda")):
+            intent = "generate_doc"
+        else:
+            intent = "chat"
+
+    db.add(
+        ChatMessage(
+            user_id=current_user.id,
+            document_id=payload.document_id,
+            role="user",
+            intent=intent,
+            content=payload.message,
+            payload_json={},
+        )
+    )
+    db.flush()
+
+    try:
+        if intent == "generate_doc":
+            plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
+            reply = f"Proposed document blueprint: '{plan.title}' ({len(plan.blocks)} blocks). Review and click Approve & Build."
+            extra = {"plan": plan.model_dump(), "latency_ms": ms}
+        elif intent == "create_theme":
+            theme, ms = await ollama_adapter.propose_theme(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
+            reply = f"Proposed theme '{theme.name}' ({theme.primary_color} / {theme.accent_color}, {theme.heading_font}). Click Save Theme to store it."
+            extra = {"theme": theme.model_dump(), "latency_ms": ms}
+        else:
+            reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
+            extra = {}
+    except RuntimeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+
+    assistant_msg = ChatMessage(
+        user_id=current_user.id,
+        document_id=payload.document_id,
+        role="assistant",
+        intent=intent,
+        content=reply,
+        payload_json=extra,
+    )
+    db.add(assistant_msg)
+    db.commit()
+    db.refresh(assistant_msg)
+    return assistant_msg
+
+
+@router.post("/documents/build", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
+def build_document_from_approved_plan(
+    plan: DocumentPlan,
+    theme_id: str | None = None,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    theme_dict = None
+    if theme_id:
+        preset = db.query(ThemePreset).filter(ThemePreset.id == theme_id, ThemePreset.owner_id == current_user.id).first()
+        if preset:
+            theme_dict = preset.spec_json
+
+    doc_id = str(uuid.uuid4())
+    dest = safe_path(settings.WORKSPACE_DIR, current_user.id, doc_id, 1, "odt")
+    try:
+        uno_adapter.build_document(dest, plan.model_dump(), theme=theme_dict, kind="odt")
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"UNO document build failed: {exc}")
+
+    digest = sha256_of(dest)
+    doc = Document(id=doc_id, owner_id=current_user.id, title=plan.title[:255], format="odt")
+    db.add(doc)
+    db.flush()
+
+    ver = DocumentVersion(
+        document_id=doc.id,
+        version_no=1,
+        file_path=str(dest),
+        sha256=digest,
+        created_by=current_user.id,
+        reason="copilot_generated_blueprint",
+    )
+    db.add(ver)
+    db.flush()
+    doc.current_version_id = ver.id
+
+    db.add(
+        ChatMessage(
+            user_id=current_user.id,
+            document_id=doc.id,
+            version_id=ver.id,
+            role="system",
+            intent="generate_doc",
+            content=f"Built '{doc.title}' (v1.odt) via UNO.",
+            payload_json={"version_no": 1, "sha256": digest},
+        )
+    )
+    log_audit(db, actor_id=current_user.id, action="copilot.document_built", document_id=doc.id, details={"title": doc.title, "sha256": digest})
+    db.commit()
+    db.refresh(doc)
+    return doc
