@@ -1,4 +1,4 @@
-# LibreOffice AI Copilot — User Guide (`v3.11.0`)
+# LibreOffice AI Copilot — User Guide (`v3.11.1`)
 
 Welcome to **LibreOffice AI Copilot** by **2BigDev** — a local-first AI assistant, whole-app Theme Studio, and document automation suite for **Writer**, **Calc**, and **Impress**.
 
@@ -19,9 +19,10 @@ Welcome to **LibreOffice AI Copilot** by **2BigDev** — a local-first AI assist
 ---
 
 ## 2. Account Sign In & Registration
-When you first send a prompt or open protected features, AI Copilot asks you to **Sign In** or **Create Account**:
-1. Enter your **Email** and **Password** and click **Create Account** (or **Sign In**).
+The extension connects automatically to the live cloud API (`https://lo-ai-copilot-api.onrender.com`) backed by Neon PostgreSQL:
+1. Enter your **Email** and **Password** and click **Create Account** (or sign in with the demo account `editor@copilot.local` / `EditorPass123!`).
 2. Your session stores only a **JWT token** in `~/.lo_ai_copilot_config.json` — plaintext passwords are never written to disk.
+3. For 100% local AI generation, ensure Ollama is running (`ollama pull llama3.2:1b`).
 
 ---
 

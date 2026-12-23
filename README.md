@@ -7,6 +7,7 @@
     <a href="https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml"><img src="https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml/badge.svg" alt="CI & Release OXT" /></a>
     <a href="https://github.com/ekutyebu/lo-ai-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/ekutyebu/lo-ai-copilot?color=3B82F6" alt="Latest Release" /></a>
     <a href="https://extensions.libreoffice.org/en/extensions/show/99932"><img src="https://img.shields.io/badge/LibreOffice%20Extensions-Published-18A303" alt="LibreOffice Extensions Store" /></a>
+    <a href="https://lo-ai-copilot-api.onrender.com/docs"><img src="https://img.shields.io/badge/Live%20API-Render%20%2B%20Neon-46E3B7" alt="Live API Docs" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
     <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB" alt="Python 3.11+" />
     <img src="https://img.shields.io/badge/AI-Ollama%20Local%20LLM-0B0C0E" alt="Ollama Local LLM" />
@@ -66,12 +67,21 @@ Switch models anytime using the **`Model`** dropdown in the Sidebar (`ollama pul
 
 ---
 
+## Live Links
+- **LibreOffice Extensions Store:** [LibreOffice AI Copilot (Extension #99932)](https://extensions.libreoffice.org/en/extensions/show/99932)
+- **GitHub Latest `.oxt` Release:** [github.com/ekutyebu/lo-ai-copilot/releases/latest](https://github.com/ekutyebu/lo-ai-copilot/releases/latest)
+- **Live Cloud API & Interactive Swagger Docs:** [lo-ai-copilot-api.onrender.com/docs](https://lo-ai-copilot-api.onrender.com/docs) ([Health Check](https://lo-ai-copilot-api.onrender.com/health))
+- **Demo Account:** `editor@copilot.local` / `EditorPass123!` (or click **Create Account** in the extension)
+
+---
+
 ## Quick Start
 
 ### 1. Install the LibreOffice Extension (`.oxt` — Windows, Ubuntu, macOS)
 1. Download `lo-ai-copilot.oxt` from [**Latest Release**](https://github.com/ekutyebu/lo-ai-copilot/releases/latest) or the [**LibreOffice Extensions Store**](https://extensions.libreoffice.org/en/extensions/show/99932).
 2. In LibreOffice: **Tools → Extension Manager... → Add...** -> select `lo-ai-copilot.oxt`.
 3. Restart LibreOffice completely and open the Sidebar (`Ctrl+F5`).
+4. **Sign In** (`editor@copilot.local` / `EditorPass123!` or **Create Account**) — connects automatically to the live `https://lo-ai-copilot-api.onrender.com` backend + Neon PostgreSQL! For local AI generation, make sure [Ollama](https://ollama.com) is running (`ollama pull llama3.2:1b`).
 
 ### 2. Run Local Services (Windows)
 ```powershell
