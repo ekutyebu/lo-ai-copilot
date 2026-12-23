@@ -10,9 +10,9 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 120
 
-    OLLAMA_URL: str = "http://localhost:11434"
+    OLLAMA_URL: str = "http://127.0.0.1:11434"
     OLLAMA_MODEL: str = "llama3.2:1b"
-    LANGUAGETOOL_URL: str = "http://localhost:8081"
+    LANGUAGETOOL_URL: str = "http://127.0.0.1:8081"
 
     UNO_HOST: str = "127.0.0.1"
     UNO_PORT: int = 2002
