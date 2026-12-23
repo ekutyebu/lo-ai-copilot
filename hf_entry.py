@@ -9,6 +9,15 @@ import urllib.request
 
 import uvicorn
 
+try:
+    import spaces  # type: ignore
+
+    @spaces.GPU
+    def _hf_zerogpu_hook() -> str:
+        return "ok"
+except Exception:
+    pass
+
 
 def _ensure_ollama() -> str:
     existing = shutil.which("ollama")
