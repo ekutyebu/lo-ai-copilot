@@ -1,4 +1,6 @@
 import asyncio
+import json
+import os
 import time
 import httpx
 from pydantic import ValidationError
@@ -55,6 +57,25 @@ async def propose_rewrite(
     raise RuntimeError(f"AI unavailable: {last_error}")
 
 
+async def _hf_space_ollama_chat(model: str, system: str, user_msg: str, schema: dict | None = None) -> str:
+    hf_url = os.environ.get("HF_SPACE_OLLAMA_URL", "").strip().rstrip("/")
+    if not hf_url:
+        raise RuntimeError("HF_SPACE_OLLAMA_URL not configured")
+    payload = {"data": [model, system, user_msg, json.dumps(schema) if schema else ""]}
+    async with httpx.AsyncClient(timeout=120.0) as client:
+        r = await client.post(f"{hf_url}/gradio_api/call/ollama_chat", json=payload)
+        r.raise_for_status()
+        event_id = r.json()["event_id"]
+        r2 = await client.get(f"{hf_url}/gradio_api/call/ollama_chat/{event_id}")
+        r2.raise_for_status()
+        for line in reversed(r2.text.splitlines()):
+            if line.startswith("data: "):
+                arr = json.loads(line[6:])
+                if isinstance(arr, list) and arr:
+                    return str(arr[0])
+    raise RuntimeError("Empty response from HF Space Ollama")
+
+
 async def _structured_chat(url: str, model: str, system: str, user_msg: str, schema: dict, model_cls, retries: int = 2):
     payload = {
         "model": model,
@@ -77,6 +98,13 @@ async def _structured_chat(url: str, model: str, system: str, user_msg: str, sch
                 return validated, int((time.perf_counter() - start) * 1000)
         except (httpx.HTTPError, ValidationError, KeyError, ValueError) as exc:
             last_error = exc
+            if isinstance(exc, httpx.ConnectError) and os.environ.get("HF_SPACE_OLLAMA_URL"):
+                try:
+                    content = await _hf_space_ollama_chat(model, system, user_msg, schema)
+                    validated = model_cls.model_validate_json(content)
+                    return validated, int((time.perf_counter() - start) * 1000)
+                except Exception as hf_exc:
+                    last_error = hf_exc
             if attempt < retries:
                 await asyncio.sleep(2**attempt)
     raise RuntimeError(f"AI unavailable: {last_error}")
@@ -127,6 +155,18 @@ async def chat_reply(url: str, model: str, message: str) -> str:
             r = await client.post(f"{url.rstrip('/')}/api/chat", json=payload)
             r.raise_for_status()
             return r.json()["message"]["content"]
+    except httpx.ConnectError as exc:
+        if os.environ.get("HF_SPACE_OLLAMA_URL"):
+            try:
+                return await _hf_space_ollama_chat(
+                    model,
+                    "You are LibreOffice AI Copilot, a helpful local document assistant. Be concise and practical.",
+                    message,
+                    None,
+                )
+            except Exception as hf_exc:
+                raise RuntimeError(f"AI unavailable: {hf_exc}")
+        raise RuntimeError(f"AI unavailable: {exc}")
     except (httpx.HTTPError, KeyError, ValueError) as exc:
         raise RuntimeError(f"AI unavailable: {exc}")
 

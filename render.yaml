@@ -13,3 +13,5 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: HF_SPACE_OLLAMA_URL
+        value: https://2bigdev-lo-ai-copilot.hf.space

@@ -16,6 +16,32 @@ def _hf_zerogpu_chat_status(prompt: str = "ping") -> str:
     return f"LibreOffice AI Copilot API + Ollama ready ({prompt})"
 
 
+@spaces.GPU(duration=120)
+def ollama_chat(model: str, system_prompt: str, user_prompt: str, format_json: str = "") -> str:
+    import json as _json
+
+    payload: dict = {
+        "model": model or os.environ.get("OLLAMA_MODEL", "llama3.2:1b"),
+        "stream": False,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    }
+    if format_json.strip():
+        payload["format"] = _json.loads(format_json)
+    data = _json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        "http://127.0.0.1:11434/api/chat",
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=110) as resp:
+        res = _json.loads(resp.read().decode("utf-8"))
+        return res["message"]["content"]
+
+
 def _ensure_ollama() -> str:
     existing = shutil.which("ollama")
     if existing:
@@ -70,6 +96,12 @@ with gr.Blocks(title="LibreOffice AI Copilot API") as demo:
     gr.Markdown("# LibreOffice AI Copilot API + Ollama\nFastAPI endpoints are active at `/api/v1/...` and `/health`.")
     out = gr.Textbox(label="ZeroGPU Status")
     gr.Button("Check ZeroGPU").click(_hf_zerogpu_chat_status, outputs=out)
+    gr.Interface(
+        fn=ollama_chat,
+        inputs=[gr.Textbox(label="model"), gr.Textbox(label="system"), gr.Textbox(label="user"), gr.Textbox(label="format")],
+        outputs=gr.Textbox(label="response"),
+        api_name="ollama_chat",
+    )
 
 
 if __name__ == "__main__":
