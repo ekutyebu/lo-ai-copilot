@@ -945,6 +945,26 @@
         ]
       }
     },
+    "/api/v1/copilot/themes/curated": {
+      "get": {
+        "tags": [
+          "copilot"
+        ],
+        "summary": "List Curated Themes",
+        "description": "Built-in Antigravity-style curated themes ready for 1-click preview & apply.",
+        "operationId": "list_curated_themes_api_v1_copilot_themes_curated_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/copilot/themes/save": {
       "post": {
         "tags": [
@@ -2143,15 +2163,50 @@
             "title": "Description",
             "default": ""
           },
+          "bg_primary": {
+            "type": "string",
+            "title": "Bg Primary",
+            "default": "#0B0C0E"
+          },
+          "bg_surface": {
+            "type": "string",
+            "title": "Bg Surface",
+            "default": "#18191D"
+          },
+          "border_color": {
+            "type": "string",
+            "title": "Border Color",
+            "default": "#27282E"
+          },
+          "text_primary": {
+            "type": "string",
+            "title": "Text Primary",
+            "default": "#ECEEF2"
+          },
+          "text_muted": {
+            "type": "string",
+            "title": "Text Muted",
+            "default": "#8B8F99"
+          },
           "primary_color": {
             "type": "string",
             "title": "Primary Color",
-            "default": "#1E3A8A"
+            "default": "#3B82F6"
           },
           "accent_color": {
             "type": "string",
             "title": "Accent Color",
-            "default": "#0EA5E9"
+            "default": "#22C55E"
+          },
+          "symbol_style": {
+            "type": "string",
+            "title": "Symbol Style",
+            "default": "colibre_dark"
+          },
+          "color_scheme": {
+            "type": "string",
+            "title": "Color Scheme",
+            "default": "LibreOffice Dark"
           },
           "heading_font": {
             "type": "string",

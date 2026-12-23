@@ -119,6 +119,54 @@ def list_themes(
     )
 
 
+@router.get("/themes/curated")
+def list_curated_themes():
+    """Built-in Antigravity-style curated themes ready for 1-click preview & apply."""
+    return [
+        ThemeSpec(
+            name="Obsidian Midnight",
+            description="Antigravity-inspired deep obsidian dark workspace with electric blue accents",
+            bg_primary="#0B0C0E",
+            bg_surface="#18191D",
+            border_color="#27282E",
+            text_primary="#ECEEF2",
+            text_muted="#8B8F99",
+            primary_color="#3B82F6",
+            accent_color="#22C55E",
+            symbol_style="colibre_dark",
+            color_scheme="LibreOffice Dark",
+        ).model_dump(),
+        ThemeSpec(
+            name="Nordic Slate",
+            description="Cool slate dark theme with crisp cyan highlights",
+            bg_primary="#111827",
+            bg_surface="#1F2937",
+            border_color="#374151",
+            text_primary="#F3F4F6",
+            text_muted="#9CA3AF",
+            primary_color="#06B6D4",
+            accent_color="#10B981",
+            symbol_style="breeze_dark",
+            color_scheme="LibreOffice Dark",
+        ).model_dump(),
+        ThemeSpec(
+            name="Academic Paper",
+            description="Clean warm paper light theme ideal for long-form Writer documents",
+            bg_primary="#FAF8F5",
+            bg_surface="#FFFFFF",
+            border_color="#E5E0D8",
+            text_primary="#1F2937",
+            text_muted="#6B7280",
+            primary_color="#1E3A8A",
+            accent_color="#0EA5E9",
+            symbol_style="colibre",
+            color_scheme="LibreOffice",
+            heading_font="Liberation Serif",
+            body_font="Liberation Serif",
+        ).model_dump(),
+    ]
+
+
 @router.post("/themes/save", response_model=ThemePresetOut, status_code=status.HTTP_201_CREATED)
 def save_theme_preset(
     spec: ThemeSpec,

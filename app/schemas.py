@@ -154,8 +154,15 @@ class DocumentPlan(BaseModel):
 class ThemeSpec(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = ""
-    primary_color: str = "#1E3A8A"
-    accent_color: str = "#0EA5E9"
+    bg_primary: str = "#0B0C0E"
+    bg_surface: str = "#18191D"
+    border_color: str = "#27282E"
+    text_primary: str = "#ECEEF2"
+    text_muted: str = "#8B8F99"
+    primary_color: str = "#3B82F6"
+    accent_color: str = "#22C55E"
+    symbol_style: str = "colibre_dark"
+    color_scheme: str = "LibreOffice Dark"
     heading_font: str = "Liberation Sans"
     body_font: str = "Liberation Serif"
     heading_size_pt: int = Field(default=16, ge=10, le=36)

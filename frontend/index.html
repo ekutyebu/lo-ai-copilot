@@ -142,6 +142,9 @@
     <div class="section-lbl">Saved Themes</div>
     <div id="themeList"><div class="doc-item">No saved themes</div></div>
 
+    <div class="section-lbl">Theme Studio (1-Click)</div>
+    <div id="curatedThemes"><div class="doc-item">Sign in to load studio</div></div>
+
     <div class="sidebar-foot">
       <button class="nav-btn" onclick="openModal('settingsModal'); loadSettings()">⚙ Settings &amp; Configuration</button>
       <button class="nav-btn" onclick="openModal('loginModal')">🔑 Account Sign In</button>
@@ -384,8 +387,19 @@
       const r = await fetch("/api/v1/copilot/themes/save", { method: "POST", headers: headers(), body: JSON.stringify(spec) });
       const data = await r.json();
       if (!r.ok) return alert(data.detail);
+      applyWebTheme(spec);
       await loadThemes();
-      appendAI({ content: `✓ Saved theme '${data.name}'.`, payload_json: {} });
+      appendAI({ content: `✓ Saved & previewed theme '${data.name}'.`, payload_json: {} });
+    }
+
+    function applyWebTheme(spec) {
+      const root = document.documentElement.style;
+      if (spec.bg_primary) root.setProperty("--bg", spec.bg_primary);
+      if (spec.bg_surface) { root.setProperty("--surface", spec.bg_surface); root.setProperty("--surface-2", spec.bg_surface); }
+      if (spec.border_color) root.setProperty("--border", spec.border_color);
+      if (spec.text_primary) root.setProperty("--text", spec.text_primary);
+      if (spec.text_muted) root.setProperty("--muted", spec.text_muted);
+      if (spec.primary_color) root.setProperty("--accent", spec.primary_color);
     }
 
     async function executeEditPlan(docId, editPlan) {
@@ -424,10 +438,23 @@
 
     async function loadThemes() {
       const r = await fetch("/api/v1/copilot/themes", { headers: { "Authorization": `Bearer ${token}` } });
-      if (!r.ok) return;
-      const themes = await r.json();
-      const el = document.getElementById("themeList");
-      el.innerHTML = themes.map(t => `<div class="doc-item" onclick="applyTheme('${t.id}')">◆ ${t.name}</div>`).join("") || `<div class="doc-item">No saved themes</div>`;
+      if (r.ok) {
+        const themes = await r.json();
+        const el = document.getElementById("themeList");
+        el.innerHTML = themes.map(t => `<div class="doc-item" onclick='applySavedTheme(${JSON.stringify(t.id)}, ${JSON.stringify(t.spec_json)})'>◆ ${t.name}</div>`).join("") || `<div class="doc-item">No saved themes</div>`;
+      }
+      const cr = await fetch("/api/v1/copilot/themes/curated", { headers: { "Authorization": `Bearer ${token}` } });
+      if (cr.ok) {
+        const curated = await cr.json();
+        document.getElementById("curatedThemes").innerHTML = curated.map(c =>
+          `<div class="doc-item" onclick='saveThemeSpec(${JSON.stringify(c)})'><span style="display:inline-block;width:10px;height:10px;background:${c.primary_color};margin-right:6px;border-radius:2px;"></span>${c.name}</div>`
+        ).join("");
+      }
+    }
+
+    async function applySavedTheme(themeId, spec) {
+      applyWebTheme(spec);
+      if (currentDocId) await applyTheme(themeId);
     }
 
     async function applyTheme(themeId) {

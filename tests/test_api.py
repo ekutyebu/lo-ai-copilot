@@ -387,3 +387,7 @@ def test_register_security_headers_quota_and_formula_block(client):
         json={"message": "Hello", "mode": "chat"},
     )
     assert q_res.status_code == 402
+
+    curated = c.get("/api/v1/copilot/themes/curated")
+    assert curated.status_code == 200
+    assert any(t["name"] == "Obsidian Midnight" for t in curated.json())

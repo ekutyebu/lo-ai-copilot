@@ -713,7 +713,13 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
                     t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
-                    _add_bubble("assistant", f"✓ Saved theme '{t_res['name']}'")
+                    _apply_libreoffice_app_theme(ctx, self._last_theme)
+                    try:
+                        bg = int(str(self._last_theme.get("bg_primary", "#0B0C0E")).lstrip("#"), 16)
+                        cont_model.BackgroundColor = bg
+                    except Exception:
+                        pass
+                    _add_bubble("assistant", f"✓ Applied Theme Studio '{t_res['name']}' to LibreOffice & Sidebar")
                     set_pending()
             except Exception as exc:
                 _add_bubble("assistant", f"⚠ APPROVE ERROR: {exc}")
