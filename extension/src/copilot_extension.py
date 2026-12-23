@@ -33,7 +33,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.11.2"
+EXTENSION_VERSION = "3.11.3"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.10.0 (by 2BigDev)\n"
@@ -233,7 +233,7 @@ def _http_json(url, payload=None, method="POST", token=None):
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.urlopen(req, timeout=150) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -1696,10 +1696,16 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                             "$r = New-Object System.Speech.Recognition.SpeechRecognitionEngine; "
                             "$r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); "
                             "$r.SetInputToDefaultAudioDevice(); "
-                            "$res = $r.Recognize([TimeSpan]::FromSeconds(6)); "
+                            "$res = $r.Recognize([TimeSpan]::FromSeconds(5)); "
                             "if ($res) { Write-Output $res.Text }"
                         )
-                        out = subprocess.check_output(["powershell", "-NoProfile", "-Command", ps_cmd], stderr=subprocess.DEVNULL, timeout=10).decode("utf-8", errors="ignore").strip()
+                        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                        out = subprocess.check_output(
+                            ["powershell", "-NoProfile", "-Command", ps_cmd],
+                            stderr=subprocess.STDOUT,
+                            timeout=20,
+                            creationflags=flags,
+                        ).decode("utf-8", errors="ignore").strip()
                     else:
                         out = ""
                     if out:
@@ -1708,6 +1714,12 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                         _add_bubble("assistant", f"🎤 Heard: \"{out}\" — press ➤ to send.")
                     else:
                         _add_bubble("assistant", "🎤 No speech detected (check microphone permissions or type below).")
+                except subprocess.TimeoutExpired:
+                    _add_bubble("assistant", "🎤 Voice listening timed out — check Windows Microphone permissions or try again.")
+                except subprocess.CalledProcessError as exc:
+                    detail = (exc.output or b"").decode("utf-8", errors="ignore").strip().splitlines()
+                    msg = detail[-1][:90] if detail else "Microphone or Windows Speech Recognition unavailable"
+                    _add_bubble("assistant", f"🎤 Voice unavailable: {msg}")
                 except Exception as exc:
                     _add_bubble("assistant", f"🎤 Voice unavailable on this device: {str(exc)[:80]}")
                 finally:

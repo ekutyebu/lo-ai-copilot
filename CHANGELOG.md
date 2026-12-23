@@ -4,6 +4,11 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.11.3] - 2026-12-23
+### Fixed
+- Increased extension HTTP JSON read timeout from `60s` to `150s` in `_http_json` so slower cloud LLM requests (e.g., `llama3.2:3b` or Render cold-starts) do not fail with `ERROR: The read operation timed out`.
+- Increased Windows Speech Recognition PowerShell timeout from `10s` to `20s` (with `CREATE_NO_WINDOW` and clean error handling) so local voice dictation (`🎤`) no longer times out during PowerShell/SAPI initialization.
+
 ## [3.11.2] - 2026-12-23
 ### Fixed
 - Fixed `503 Service Unavailable` when clicking `Grant Permission & Apply` on a document proposal while connected to the cloud Render backend: active Writer windows now insert directly via `_insert_plan_into_active_writer` without requiring remote headless UNO.
