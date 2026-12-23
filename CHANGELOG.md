@@ -3,7 +3,14 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
-- Future Phase C-E upgrades tracked in `implementation_plan.md`.
+- Future Phase D-E upgrades tracked in `implementation_plan.md`.
+
+## [3.3.0] - 2026-12-23
+### Added
+- **Phase C (Interactive Word-Level Diff & Canvas Preview)**:
+  - Added `compute_word_diff` in `app/services/diff_utils.py` and `POST /api/v1/copilot/diff`.
+  - Embedded word-level diff tokens into `edit_doc` proposals and rendered green/red inline word highlights in `frontend/index.html`.
+  - Added `test_word_level_diff_service_and_endpoint` in `tests/test_api.py`.
 
 ## [3.2.0] - 2026-12-23
 ### Added

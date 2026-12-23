@@ -451,3 +451,18 @@ def test_personas_and_workspaces_crud_and_chat_context(client, monkeypatch):
     assert chat.status_code == 200
     assert "Legal Editor" in captured["msg"]
     assert "Q4 Contracts" in captured["msg"]
+
+
+def test_word_level_diff_service_and_endpoint(client):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+    r = c.post(
+        "/api/v1/copilot/diff",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"original": "She go to school.", "suggested": "She went to school."},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["added_words"] >= 1
+    assert data["removed_words"] >= 1
+    assert any(t["op"] == "insert" and "went" in t["text"] for t in data["tokens"])

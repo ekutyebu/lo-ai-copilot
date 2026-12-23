@@ -31,6 +31,7 @@ from app.security import (
     validate_safe_uno_value,
 )
 from app.services.audit import log_audit
+from app.services.diff_utils import compute_word_diff
 from app.services.rag import retrieve_relevant_snippets
 from app.services.storage import safe_path, sha256_of
 
@@ -87,6 +88,11 @@ def get_chat_history(
     if document_id:
         q = q.filter(ChatMessage.document_id == document_id)
     return q.order_by(ChatMessage.created_at.asc()).limit(100).all()
+
+
+@router.post("/diff")
+def preview_word_diff(payload: dict, current_user: User = Depends(get_current_user)):
+    return compute_word_diff(str(payload.get("original", "")), str(payload.get("suggested", "")))
 
 
 @router.get("/audit")
@@ -366,7 +372,8 @@ async def copilot_chat(
             paragraphs = uno_adapter.list_paragraphs(ver.file_path)
             edit_plan, ms = await ollama_adapter.propose_edit_action(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + payload.message, paragraphs)
             reply = f"Proposed edit ({edit_plan.action}): {edit_plan.summary}. Grant permission to apply."
-            extra = {"edit_plan": edit_plan.model_dump(), "document_id": doc.id, "latency_ms": ms}
+            word_diff = compute_word_diff(edit_plan.expected_old, edit_plan.new_text) if edit_plan.new_text else None
+            extra = {"edit_plan": edit_plan.model_dump(), "word_diff": word_diff, "document_id": doc.id, "latency_ms": ms}
         else:
             reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + payload.message + rag_ctx)
             extra = {"rag_sources": [s["document_title"] for s in snippets]} if snippets else {}
