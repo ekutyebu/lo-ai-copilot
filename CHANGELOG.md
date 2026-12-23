@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.6.3] - 2026-12-23
+### Added
+- Non-freezing background-threaded animated loaders (`UnoControlProgressBar` + live Braille spinner & elapsed timer) and button busy states in both `CopilotSidebarPanel` (`AI Copilot`) and `CopilotThemePanel` (`Copilot Theme`).
+
 ## [3.6.2] - 2026-12-23
 ### Fixed
 - Approving a document proposal (`on_approve`) now inserts the title, headings, paragraphs, bullet lists, and tables directly into the **current active LibreOffice Writer window** instead of opening a new `_blank` window.

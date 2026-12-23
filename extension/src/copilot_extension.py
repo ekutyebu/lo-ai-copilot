@@ -7,6 +7,8 @@
 import json
 import pathlib
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -705,9 +707,26 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             cont.addControl(f"bubble_{self._bubble_idx}", b_ctrl)
             self._bubbles.append((b_ctrl, is_user, text, bh))
             _layout_bubbles()
+            return len(self._bubbles) - 1
+
+        def _update_bubble(idx, new_text):
+            if idx < 0 or idx >= len(self._bubbles):
+                return
+            b_ctrl, is_user, _, _ = self._bubbles[idx]
+            cur_ps = cont.getPosSize()
+            cw = max(240, cur_ps.Width or w)
+            bw = int((cw - 16) * 0.78) if is_user else int((cw - 16) * 0.90)
+            chars_per_line = max(22, int(bw / 7))
+            lines_cnt = sum(max(1, (len(ln) + chars_per_line - 1) // chars_per_line) for ln in (new_text.splitlines() or [""]))
+            bh = max(34, min(170, lines_cnt * 16 + 14))
+            b_ctrl.getModel().Text = new_text
+            self._bubbles[idx] = (b_ctrl, is_user, new_text, bh)
+            _layout_bubbles()
 
         _add_bubble("assistant", "✦ LibreOffice AI Copilot by 2BigDev\nMax Security • Account Auth • Human Approval\nAsk to edit Writer/Calc/Impress or change LibreOffice's whole theme.")
 
+        prg_load = make_ctrl("ProgressBar", "prgLoad", 8, h - 130, w - 16, 4, {"ProgressValueMin": 0, "ProgressValueMax": 100, "ProgressValue": 0})
+        prg_load.setVisible(False)
         btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
         btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
         txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
@@ -716,6 +735,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         def on_resize(nw, nh):
             nw, nh = max(260, nw), max(380, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
+            prg_load.setPosSize(8, nh - 130, nw - 16, 4, 15)
             btn_approve.setPosSize(8, nh - 124, 184, 28, 15)
             btn_reject.setPosSize(198, nh - 124, 78, 28, 15)
             txt_in.setPosSize(8, nh - 88, nw - 92, 68, 15)
@@ -856,85 +876,122 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             lbl_status.setText(f"✦ {c['ollama_model']} • {c['email']}")
             mode = cmb_mode.getSelectedItem() or "auto"
             _add_bubble("user", msg)
+            think_idx = _add_bubble("assistant", "✦ Thinking ⠋ (0s)...")
 
-            try:
-                low = msg.lower()
-                if mode == "app_theme" or (mode == "auto" and any(k in low for k in ("libreoffice theme", "dark theme", "light theme", "icon theme", "breeze", "colibre", "sifr"))):
-                    ol_res = _http_json(
-                        f"{c['ollama_url'].rstrip('/')}/api/chat",
-                        {
-                            "model": c["ollama_model"],
-                            "stream": False,
-                            "format": {
-                                "type": "object",
-                                "properties": {
-                                    "symbol_style": {"type": "string", "enum": ["colibre", "colibre_dark", "breeze", "breeze_dark", "sifr", "sifr_dark", "elementary", "sukapura"]},
-                                    "color_scheme": {"type": "string", "enum": ["LibreOffice", "LibreOffice Dark"]},
-                                    "summary": {"type": "string"},
+            btn_send.setEnable(False)
+            btn_send.setLabel("⏳")
+            prg_load.setVisible(True)
+            stop_ev = threading.Event()
+            t0 = time.time()
+
+            def _spin():
+                frames = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+                step = 0
+                while not stop_ev.is_set():
+                    val = 15 + ((step * 12) % 80)
+                    try:
+                        prg_load.getModel().ProgressValue = val
+                        _update_bubble(think_idx, f"✦ Thinking {frames[step % len(frames)]} ({int(time.time() - t0)}s)...")
+                    except Exception:
+                        pass
+                    step += 1
+                    stop_ev.wait(0.2)
+
+            def _worker():
+                try:
+                    low = msg.lower()
+                    if mode == "app_theme" or (mode == "auto" and any(k in low for k in ("libreoffice theme", "dark theme", "light theme", "icon theme", "breeze", "colibre", "sifr"))):
+                        ol_res = _http_json(
+                            f"{c['ollama_url'].rstrip('/')}/api/chat",
+                            {
+                                "model": c["ollama_model"],
+                                "stream": False,
+                                "format": {
+                                    "type": "object",
+                                    "properties": {
+                                        "symbol_style": {"type": "string", "enum": ["colibre", "colibre_dark", "breeze", "breeze_dark", "sifr", "sifr_dark", "elementary", "sukapura"]},
+                                        "color_scheme": {"type": "string", "enum": ["LibreOffice", "LibreOffice Dark"]},
+                                        "summary": {"type": "string"},
+                                    },
+                                    "required": ["symbol_style", "color_scheme", "summary"],
                                 },
-                                "required": ["symbol_style", "color_scheme", "summary"],
+                                "messages": [
+                                    {"role": "system", "content": "Return ONLY JSON for LibreOffice app-wide icon & color scheme."},
+                                    {"role": "user", "content": msg},
+                                ],
                             },
-                            "messages": [
-                                {"role": "system", "content": "Return ONLY JSON for LibreOffice app-wide icon & color scheme."},
-                                {"role": "user", "content": msg},
-                            ],
-                        },
-                        method="POST",
-                    )
-                    app_theme = json.loads(ol_res["message"]["content"])
-                    _add_bubble("assistant", f"✦ Whole-LibreOffice Theme Proposal:\nIcons: {app_theme['symbol_style']} | Scheme: {app_theme['color_scheme']}\n{app_theme['summary']}\nClick '✓ Grant Permission & Apply'.")
-                    set_pending(app_theme=app_theme)
-                    return
+                            method="POST",
+                        )
+                        app_theme = json.loads(ol_res["message"]["content"])
+                        stop_ev.set()
+                        _update_bubble(think_idx, f"✦ Whole-LibreOffice Theme Proposal:\nIcons: {app_theme['symbol_style']} | Scheme: {app_theme['color_scheme']}\n{app_theme['summary']}\nClick '✓ Grant Permission & Apply'.")
+                        set_pending(app_theme=app_theme)
+                        return
 
-                if mode == "edit_doc":
-                    kind, summary = _active_doc_summary()
-                    ol_res = _http_json(
-                        f"{c['ollama_url'].rstrip('/')}/api/chat",
-                        {
-                            "model": c["ollama_model"],
-                            "stream": False,
-                            "format": {
-                                "type": "object",
-                                "properties": {
-                                    "summary": {"type": "string"},
-                                    "action": {"type": "string", "enum": ["replace_paragraph", "append_paragraph", "find_replace", "set_cell", "add_slide"]},
-                                    "paragraph_index": {"type": "integer"},
-                                    "new_text": {"type": "string"},
-                                    "find_text": {"type": "string"},
-                                    "replace_text": {"type": "string"},
-                                    "cell": {"type": "string"},
-                                    "formula": {"type": "string"},
+                    if mode == "edit_doc":
+                        kind, summary = _active_doc_summary()
+                        ol_res = _http_json(
+                            f"{c['ollama_url'].rstrip('/')}/api/chat",
+                            {
+                                "model": c["ollama_model"],
+                                "stream": False,
+                                "format": {
+                                    "type": "object",
+                                    "properties": {
+                                        "summary": {"type": "string"},
+                                        "action": {"type": "string", "enum": ["replace_paragraph", "append_paragraph", "find_replace", "set_cell", "add_slide"]},
+                                        "paragraph_index": {"type": "integer"},
+                                        "new_text": {"type": "string"},
+                                        "find_text": {"type": "string"},
+                                        "replace_text": {"type": "string"},
+                                        "cell": {"type": "string"},
+                                        "formula": {"type": "string"},
+                                    },
+                                    "required": ["summary", "action"],
                                 },
-                                "required": ["summary", "action"],
+                                "messages": [
+                                    {"role": "system", "content": "Return ONLY JSON for a safe LibreOffice edit plan. Never output macros or shell commands."},
+                                    {"role": "user", "content": f"App: {kind}\nContext:\n{summary}\n\nRequest: {msg}"},
+                                ],
                             },
-                            "messages": [
-                                {"role": "system", "content": "Return ONLY JSON for a safe LibreOffice edit plan. Never output macros or shell commands."},
-                                {"role": "user", "content": f"App: {kind}\nContext:\n{summary}\n\nRequest: {msg}"},
-                            ],
-                        },
-                        method="POST",
-                    )
-                    edit_plan = json.loads(ol_res["message"]["content"])
-                    _add_bubble("assistant", f"✦ Proposed Edit ({edit_plan.get('action')}):\n{edit_plan.get('summary')}\nClick '✓ Grant Permission & Apply'.")
-                    set_pending(edit_plan=edit_plan)
-                    return
+                            method="POST",
+                        )
+                        edit_plan = json.loads(ol_res["message"]["content"])
+                        stop_ev.set()
+                        _update_bubble(think_idx, f"✦ Proposed Edit ({edit_plan.get('action')}):\n{edit_plan.get('summary')}\nClick '✓ Grant Permission & Apply'.")
+                        set_pending(edit_plan=edit_plan)
+                        return
 
-                res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
-                extra = res.get("payload_json") or {}
-                plan, theme, edit_plan = extra.get("plan"), extra.get("theme"), extra.get("edit_plan")
-                lines = [f"✦ {res['content']}"]
-                if plan:
-                    for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
-                        lines.append(f"  {idx}. [{b.get('type')}] {(b.get('text') or '')[:36]}")
-                elif theme:
-                    lines.append(f"Theme: {theme.get('primary_color')} / {theme.get('accent_color')}")
-                _add_bubble("assistant", "\n".join(lines))
-                set_pending(plan=plan, theme=theme, edit_plan=edit_plan)
-            except urllib.error.HTTPError as he:
-                body = he.read().decode("utf-8", errors="ignore")
-                _add_bubble("assistant", f"⚠ Server ({he.code}): {body[:140]}")
-            except Exception as exc:
-                _add_bubble("assistant", f"⚠ ERROR: {exc}")
+                    res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
+                    extra = res.get("payload_json") or {}
+                    plan, theme, edit_plan = extra.get("plan"), extra.get("theme"), extra.get("edit_plan")
+                    lines = [f"✦ {res['content']}"]
+                    if plan:
+                        for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
+                            lines.append(f"  {idx}. [{b.get('type')}] {(b.get('text') or '')[:36]}")
+                    elif theme:
+                        lines.append(f"Theme: {theme.get('primary_color')} / {theme.get('accent_color')}")
+                    stop_ev.set()
+                    _update_bubble(think_idx, "\n".join(lines))
+                    set_pending(plan=plan, theme=theme, edit_plan=edit_plan)
+                except urllib.error.HTTPError as he:
+                    stop_ev.set()
+                    body = he.read().decode("utf-8", errors="ignore")
+                    _update_bubble(think_idx, f"⚠ Server ({he.code}): {body[:140]}")
+                except Exception as exc:
+                    stop_ev.set()
+                    _update_bubble(think_idx, f"⚠ ERROR: {exc}")
+                finally:
+                    stop_ev.set()
+                    try:
+                        prg_load.setVisible(False)
+                        btn_send.setLabel("↑ Send")
+                        btn_send.setEnable(True)
+                    except Exception:
+                        pass
+
+            threading.Thread(target=_spin, daemon=True).start()
+            threading.Thread(target=_worker, daemon=True).start()
 
         def _insert_plan_into_active_writer(doc, plan):
             from com.sun.star.text.ControlCharacter import PARAGRAPH_BREAK
@@ -1157,7 +1214,9 @@ class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
         lbl_gen = make_ctrl("FixedText", "lblGen", 8, 368, w - 16, 16, {"Label": "Generate New Theme with AI:", "TextColor": 0xECEEF2})
         txt_prompt = make_ctrl("Edit", "txtPrompt", 8, 388, w - 16, 44, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
         btn_gen = make_ctrl("Button", "btnGen", 8, 438, w - 16, 28, {"Label": "✨ Generate, Save & Select Theme", "BackgroundColor": 0x3B82F6, "TextColor": 0xFFFFFF})
-        lbl_status = make_ctrl("FixedText", "lblThemeStatus", 8, 472, w - 16, 32, {"Label": "Ready.", "MultiLine": True, "TextColor": 0x8B8F99})
+        prg_theme = make_ctrl("ProgressBar", "prgTheme", 8, 470, w - 16, 4, {"ProgressValueMin": 0, "ProgressValueMax": 100, "ProgressValue": 0})
+        prg_theme.setVisible(False)
+        lbl_status = make_ctrl("FixedText", "lblThemeStatus", 8, 478, w - 16, 32, {"Label": "Ready.", "MultiLine": True, "TextColor": 0x8B8F99})
 
         def _apply_theme_panel_colors(t):
             bg_pri = _hex_to_int(t.get("bg_primary"), 0x0B0C0E)
@@ -1279,56 +1338,88 @@ class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
             c = _load_cfg()
             tok = c.get("jwt_token")
             base = c["api_url"].rstrip("/")
-            lbl_status.setText("⏳ Generating theme...")
-            try:
-                theme_spec = None
-                if tok:
-                    res = _http_json(f"{base}/api/v1/copilot/chat", {"message": prompt, "mode": "create_theme"}, method="POST", token=tok)
-                    theme_spec = (res.get("payload_json") or {}).get("theme")
-                    if theme_spec:
-                        _http_json(f"{base}/api/v1/copilot/themes/save", theme_spec, method="POST", token=tok)
-                if not theme_spec:
-                    ol_res = _http_json(
-                        f"{c['ollama_url'].rstrip('/')}/api/chat",
-                        {
-                            "model": c["ollama_model"],
-                            "stream": False,
-                            "format": {
-                                "type": "object",
-                                "properties": {
-                                    "name": {"type": "string"},
-                                    "description": {"type": "string"},
-                                    "bg_primary": {"type": "string"},
-                                    "bg_surface": {"type": "string"},
-                                    "border_color": {"type": "string"},
-                                    "text_primary": {"type": "string"},
-                                    "text_muted": {"type": "string"},
-                                    "primary_color": {"type": "string"},
-                                    "accent_color": {"type": "string"},
-                                    "symbol_style": {"type": "string", "enum": ["colibre", "colibre_dark", "breeze", "breeze_dark", "sifr_dark", "sukapura"]},
-                                    "color_scheme": {"type": "string", "enum": ["LibreOffice", "LibreOffice Dark"]},
-                                },
-                                "required": ["name", "bg_primary", "bg_surface", "text_primary", "primary_color", "accent_color", "symbol_style", "color_scheme"],
-                            },
-                            "messages": [
-                                {"role": "system", "content": "Generate a cohesive #RRGGBB UI theme JSON for LibreOffice & AI Copilot."},
-                                {"role": "user", "content": prompt},
-                            ],
-                        },
-                        method="POST",
-                    )
-                    theme_spec = json.loads(ol_res["message"]["content"])
-                    customs = list(c.get("custom_themes") or [])
-                    customs.append(theme_spec)
-                    c["custom_themes"] = customs
-                    _save_cfg(c)
 
-                txt_prompt.setText("")
-                _load_themes(select_name=theme_spec.get("name"))
-                _apply_unified_theme(ctx, theme_spec)
-                lbl_status.setText(f"✓ Generated & applied '{theme_spec.get('name')}'!")
-            except Exception as exc:
-                lbl_status.setText(f"⚠ Generate error: {str(exc)[:80]}")
+            btn_gen.setEnable(False)
+            btn_gen.setLabel("⏳ Generating...")
+            prg_theme.setVisible(True)
+            stop_ev = threading.Event()
+            t0 = time.time()
+
+            def _spin():
+                frames = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+                step = 0
+                while not stop_ev.is_set():
+                    try:
+                        prg_theme.getModel().ProgressValue = 15 + ((step * 12) % 80)
+                        lbl_status.setText(f"⏳ Generating theme {frames[step % len(frames)]} ({int(time.time() - t0)}s)...")
+                    except Exception:
+                        pass
+                    step += 1
+                    stop_ev.wait(0.2)
+
+            def _worker():
+                try:
+                    theme_spec = None
+                    if tok:
+                        res = _http_json(f"{base}/api/v1/copilot/chat", {"message": prompt, "mode": "create_theme"}, method="POST", token=tok)
+                        theme_spec = (res.get("payload_json") or {}).get("theme")
+                        if theme_spec:
+                            _http_json(f"{base}/api/v1/copilot/themes/save", theme_spec, method="POST", token=tok)
+                    if not theme_spec:
+                        ol_res = _http_json(
+                            f"{c['ollama_url'].rstrip('/')}/api/chat",
+                            {
+                                "model": c["ollama_model"],
+                                "stream": False,
+                                "format": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {"type": "string"},
+                                        "description": {"type": "string"},
+                                        "bg_primary": {"type": "string"},
+                                        "bg_surface": {"type": "string"},
+                                        "border_color": {"type": "string"},
+                                        "text_primary": {"type": "string"},
+                                        "text_muted": {"type": "string"},
+                                        "primary_color": {"type": "string"},
+                                        "accent_color": {"type": "string"},
+                                        "symbol_style": {"type": "string", "enum": ["colibre", "colibre_dark", "breeze", "breeze_dark", "sifr_dark", "sukapura"]},
+                                        "color_scheme": {"type": "string", "enum": ["LibreOffice", "LibreOffice Dark"]},
+                                    },
+                                    "required": ["name", "bg_primary", "bg_surface", "text_primary", "primary_color", "accent_color", "symbol_style", "color_scheme"],
+                                },
+                                "messages": [
+                                    {"role": "system", "content": "Generate a cohesive #RRGGBB UI theme JSON for LibreOffice & AI Copilot."},
+                                    {"role": "user", "content": prompt},
+                                ],
+                            },
+                            method="POST",
+                        )
+                        theme_spec = json.loads(ol_res["message"]["content"])
+                        customs = list(c.get("custom_themes") or [])
+                        customs.append(theme_spec)
+                        c["custom_themes"] = customs
+                        _save_cfg(c)
+
+                    stop_ev.set()
+                    txt_prompt.setText("")
+                    _load_themes(select_name=theme_spec.get("name"))
+                    _apply_unified_theme(ctx, theme_spec)
+                    lbl_status.setText(f"✓ Generated & applied '{theme_spec.get('name')}'!")
+                except Exception as exc:
+                    stop_ev.set()
+                    lbl_status.setText(f"⚠ Generate error: {str(exc)[:80]}")
+                finally:
+                    stop_ev.set()
+                    try:
+                        prg_theme.setVisible(False)
+                        btn_gen.setLabel("✨ Generate, Save & Select Theme")
+                        btn_gen.setEnable(True)
+                    except Exception:
+                        pass
+
+            threading.Thread(target=_spin, daemon=True).start()
+            threading.Thread(target=_worker, daemon=True).start()
 
         def _on_reset_clicked():
             _reset_libreoffice_default(ctx)
@@ -1341,7 +1432,7 @@ class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
             for ctrl, y, ch in (
                 (lbl_title, 8, 18), (lbl_sub, 28, 16), (lst_themes, 48, 150),
                 (txt_preview, 206, 86), (btn_apply, 298, 30),
-                (lbl_gen, 368, 16), (txt_prompt, 388, 44), (btn_gen, 438, 28), (lbl_status, 472, 36),
+                (lbl_gen, 368, 16), (txt_prompt, 388, 44), (btn_gen, 438, 28), (prg_theme, 470, 4), (lbl_status, 478, 36),
             ):
                 ctrl.setPosSize(8, y, nw - 16, ch, 15)
             btn_refresh.setPosSize(8, 334, hw, 24, 15)
