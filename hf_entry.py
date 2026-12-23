@@ -16,7 +16,6 @@ def _hf_zerogpu_chat_status(prompt: str = "ping") -> str:
     return f"LibreOffice AI Copilot API + Ollama ready ({prompt})"
 
 
-@spaces.GPU(duration=120)
 def ollama_chat(model: str, system_prompt: str, user_prompt: str, format_json: str = "") -> str:
     import json as _json
 
