@@ -391,7 +391,9 @@ def test_register_security_headers_quota_and_formula_block(client):
 
     curated = c.get("/api/v1/copilot/themes/curated")
     assert curated.status_code == 200
-    assert any(t["name"] == "Obsidian Midnight" for t in curated.json())
+    curated_list = curated.json()
+    assert any(t["name"] == "Copilot Midnight (Default Dark)" for t in curated_list)
+    assert any(t["name"] == "Microsoft Office 365 Dark" and t["ui_mode"] == "tabbed" for t in curated_list)
 
 
 def test_copilot_chat_stream_sse(client, monkeypatch):

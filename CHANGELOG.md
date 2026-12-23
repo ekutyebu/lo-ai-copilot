@@ -4,6 +4,12 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-23
+### Added & Changed
+- **Curated OS & Office Themes Only**: Removed legacy presets and kept **Copilot Midnight/Daylight** (auto-matched to OS Light/Dark), **Ubuntu Yaru (Dark/Light)**, **macOS Sonoma (Dark/Light)**, and **Microsoft Office 365 (Dark/Light)**.
+- **Microsoft Office Tabbed Ribbon Mode**: Applying **Microsoft Office 365** switches LibreOffice's toolbar layout (`ToolbarMode`) to `notebookbar.ui` (Tabbed Ribbon), while OS/Default themes use `Default` Standard + Sidebar.
+- **Rounded Bubble & Input Painting**: Added UNO `XPaintListener` (`drawRoundedRect`) rounded cards behind chat bubbles and the bottom input bar for crisp rounded edges and high contrast.
+
 ## [3.8.2] - 2026-12-23
 ### Fixed
 - Fixed `ValueError` 5-tuple unpack in `_layout_bubbles()` so `CopilotSidebarPanel` renders cleanly.

@@ -18,7 +18,7 @@ import urllib.request
 import uno
 import unohelper
 from com.sun.star.awt import MessageBoxButtons as MSG_BUTTONS
-from com.sun.star.awt import XActionListener, XItemListener, XWindowListener
+from com.sun.star.awt import XActionListener, XItemListener, XPaintListener, XWindowListener
 from com.sun.star.awt.MessageBoxType import INFOBOX, QUERYBOX, WARNINGBOX
 from com.sun.star.beans import PropertyValue
 from com.sun.star.frame import XDispatch, XDispatchProvider
@@ -32,27 +32,25 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.8.2"
+EXTENSION_VERSION = "3.9.0"
 
 RELEASE_NOTES_TEXT = (
-    "LibreOffice AI Copilot v3.8.0 (by 2BigDev)\n"
+    "LibreOffice AI Copilot v3.9.0 (by 2BigDev)\n"
     "=========================================\n\n"
-    "WHAT'S NEW IN v3.8.0:\n"
-    "• Redesigned Copilot UI: Sleek borderless chat bubbles, clean header, teal Grant Permission & Apply button, and system-synced Light/Dark mode.\n"
-    "• Ubuntu OS & System Theme Sync: Automatically follows your OS Light or Dark mode by default, plus Ubuntu Yaru Dark & Light themes.\n"
-    "• Theme Manager Setup: Choose on first install whether Copilot manages your LibreOffice theme.\n"
-    "• Same-Window Proposals, Non-Freezing Loaders, & Under-Bubble Edit/Retry.\n\n"
+    "WHAT'S NEW IN v3.9.0:\n"
+    "• Rounded High-Contrast Copilot UI: True rounded chat bubbles and input bar matching the screenshot.\n"
+    "• Curated OS & Office Themes Only: Copilot Default (auto Light/Dark), Ubuntu Yaru (Light/Dark), macOS Sonoma (Light/Dark), and Microsoft Office 365 (Light/Dark).\n"
+    "• Microsoft Office Tabbed Ribbon Mode: Selecting Microsoft Office 365 automatically switches LibreOffice to Tabbed Ribbon tabs.\n\n"
     "HOW TO USE THIS EXTENSION:\n"
     "1. Open the Sidebar (Ctrl+F5) and click 'AI Copilot' or 'Copilot Theme'.\n"
     "2. Sign in or create an account when prompted.\n"
-    "3. Type a prompt in 'Ask AI Copilot...' and press '➤'.\n"
-    "4. Click '🛡 Grant Permission & Apply' to insert or apply safely."
+    "3. Type a prompt and press '➤', then click '🛡 Grant Permission & Apply'."
 )
 
 DEFAULT_THEMES = [
     {
         "name": "Copilot Midnight (Default Dark)",
-        "description": "Sleek deep-slate dark UI with vibrant blue bubbles and teal apply accents",
+        "description": "High-contrast deep-slate dark UI with vibrant blue bubbles and teal apply button",
         "bg_primary": "#0F131A",
         "bg_surface": "#1E2430",
         "border_color": "#2D3545",
@@ -62,11 +60,12 @@ DEFAULT_THEMES = [
         "accent_color": "#1E4D5C",
         "symbol_style": "colibre_dark",
         "color_scheme": "LibreOffice Dark",
+        "ui_mode": "standard",
         "source": "Default",
     },
     {
         "name": "Copilot Daylight (Default Light)",
-        "description": "Crisp daylight workspace matching the Copilot UI in light mode",
+        "description": "High-contrast daylight workspace matching the Copilot UI in light mode",
         "bg_primary": "#F5F7FA",
         "bg_surface": "#FFFFFF",
         "border_color": "#D8E0EB",
@@ -76,11 +75,12 @@ DEFAULT_THEMES = [
         "accent_color": "#0F766E",
         "symbol_style": "colibre",
         "color_scheme": "LibreOffice",
+        "ui_mode": "standard",
         "source": "Default",
     },
     {
         "name": "Ubuntu Yaru Dark",
-        "description": "Ubuntu OS Yaru dark theme with signature Ubuntu orange & aubergine accents",
+        "description": "Ubuntu OS Yaru dark theme with Ubuntu orange & aubergine accents",
         "bg_primary": "#2C2C2C",
         "bg_surface": "#383838",
         "border_color": "#4A4A4A",
@@ -90,11 +90,12 @@ DEFAULT_THEMES = [
         "accent_color": "#77216F",
         "symbol_style": "breeze_dark",
         "color_scheme": "LibreOffice Dark",
+        "ui_mode": "standard",
         "source": "Default",
     },
     {
         "name": "Ubuntu Yaru Light",
-        "description": "Ubuntu OS Yaru light theme with clean warm surfaces and orange accents",
+        "description": "Ubuntu OS Yaru light theme with warm surfaces and orange accents",
         "bg_primary": "#F7F7F7",
         "bg_surface": "#FFFFFF",
         "border_color": "#DFDCD8",
@@ -104,20 +105,67 @@ DEFAULT_THEMES = [
         "accent_color": "#77216F",
         "symbol_style": "breeze",
         "color_scheme": "LibreOffice",
+        "ui_mode": "standard",
         "source": "Default",
     },
     {
-        "name": "Academic Paper",
-        "description": "Clean warm paper light theme ideal for long-form Writer documents",
-        "bg_primary": "#FAF8F5",
+        "name": "macOS Sonoma Dark",
+        "description": "macOS dark workspace with Apple blue accents and Sukapura dark icons",
+        "bg_primary": "#1E1E1E",
+        "bg_surface": "#2C2C2E",
+        "border_color": "#3A3A3C",
+        "text_primary": "#FFFFFF",
+        "text_muted": "#98989D",
+        "primary_color": "#0A84FF",
+        "accent_color": "#30D158",
+        "symbol_style": "sukapura_dark",
+        "color_scheme": "LibreOffice Dark",
+        "ui_mode": "standard",
+        "source": "Default",
+    },
+    {
+        "name": "macOS Sonoma Light",
+        "description": "macOS light workspace with Apple blue accents and Sukapura icons",
+        "bg_primary": "#F5F5F7",
         "bg_surface": "#FFFFFF",
-        "border_color": "#E5E0D8",
-        "text_primary": "#1F2937",
-        "text_muted": "#6B7280",
-        "primary_color": "#1E3A8A",
-        "accent_color": "#0EA5E9",
+        "border_color": "#D1D1D6",
+        "text_primary": "#1D1D1F",
+        "text_muted": "#6E6E73",
+        "primary_color": "#007AFF",
+        "accent_color": "#28CD41",
+        "symbol_style": "sukapura",
+        "color_scheme": "LibreOffice",
+        "ui_mode": "standard",
+        "source": "Default",
+    },
+    {
+        "name": "Microsoft Office 365 Dark",
+        "description": "Office 365 Dark theme + switches LibreOffice to Tabbed (Ribbon) UI",
+        "bg_primary": "#1F1F1F",
+        "bg_surface": "#2B2B2B",
+        "border_color": "#3F3F3F",
+        "text_primary": "#FFFFFF",
+        "text_muted": "#A6A6A6",
+        "primary_color": "#185ABD",
+        "accent_color": "#107C10",
+        "symbol_style": "colibre_dark",
+        "color_scheme": "LibreOffice Dark",
+        "ui_mode": "tabbed",
+        "source": "Default",
+    },
+    {
+        "name": "Microsoft Office 365 Light",
+        "description": "Office 365 Light theme + switches LibreOffice to Tabbed (Ribbon) UI",
+        "bg_primary": "#F3F2F1",
+        "bg_surface": "#FFFFFF",
+        "border_color": "#E1DFDD",
+        "text_primary": "#252423",
+        "text_muted": "#605E5C",
+        "primary_color": "#185ABD",
+        "accent_color": "#107C10",
         "symbol_style": "colibre",
         "color_scheme": "LibreOffice",
+        "ui_mode": "tabbed",
         "source": "Default",
     },
 ]
@@ -212,6 +260,17 @@ class _ItemListener(unohelper.Base, XItemListener):
 
     def itemStateChanged(self, ev):
         self.fn()
+
+    def disposing(self, ev):
+        pass
+
+
+class _PaintListener(unohelper.Base, XPaintListener):
+    def __init__(self, fn):
+        self.fn = fn
+
+    def windowPaint(self, ev):
+        self.fn(ev)
 
     def disposing(self, ev):
         pass
@@ -365,6 +424,32 @@ def _apply_libreoffice_app_theme(ctx, spec):
     except Exception:
         pass
 
+    # Switch LibreOffice tab/toolbar arrangement (e.g. Microsoft Office Tabbed Ribbon vs Standard)
+    ui_mode = str(spec.get("ui_mode") or "standard").lower()
+    mode_val = "notebookbar.ui" if ui_mode == "tabbed" else "Default"
+    try:
+        pv_tm = PropertyValue()
+        pv_tm.Name = "nodepath"
+        pv_tm.Value = "/org.openoffice.Office.UI.ToolbarMode/Applications"
+        acc_tm = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv_tm,))
+        for app_node in ("com.sun.star.text.TextDocument", "com.sun.star.sheet.SpreadsheetDocument", "com.sun.star.presentation.PresentationDocument"):
+            if acc_tm.hasByName(app_node):
+                acc_tm.getByName(app_node).setPropertyValue("Active", mode_val)
+        acc_tm.commitChanges()
+    except Exception:
+        pass
+    try:
+        desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
+        frame = desktop.getCurrentFrame()
+        if frame:
+            disp = smgr.createInstanceWithContext("com.sun.star.frame.DispatchHelper", ctx)
+            arg = PropertyValue()
+            arg.Name = "Mode"
+            arg.Value = mode_val
+            disp.executeDispatch(frame, ".uno:ToolbarMode", "", 0, (arg,))
+    except Exception:
+        pass
+
 
 def _reset_libreoffice_default(ctx):
     """Revert LibreOffice Appearance, SymbolStyle, and ColorScheme to System/Default."""
@@ -385,6 +470,17 @@ def _reset_libreoffice_default(ctx):
             acc.commitChanges()
         except Exception:
             pass
+    try:
+        pv_tm = PropertyValue()
+        pv_tm.Name = "nodepath"
+        pv_tm.Value = "/org.openoffice.Office.UI.ToolbarMode/Applications"
+        acc_tm = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv_tm,))
+        for app_node in ("com.sun.star.text.TextDocument", "com.sun.star.sheet.SpreadsheetDocument", "com.sun.star.presentation.PresentationDocument"):
+            if acc_tm.hasByName(app_node):
+                acc_tm.getByName(app_node).setPropertyValue("Active", "Default")
+        acc_tm.commitChanges()
+    except Exception:
+        pass
     cfg = _load_cfg()
     cfg["active_theme"] = None
     _save_cfg(cfg)
@@ -834,10 +930,26 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
         self._bubbles = []
         self._bubble_idx = 0
+        self._rounded_cards = []
         self._active_theme = _get_default_theme(ctx)
         saved_theme = cfg.get("active_theme")
-        if isinstance(saved_theme, dict) and saved_theme.get("name") != "Obsidian Midnight":
+        if isinstance(saved_theme, dict) and saved_theme.get("name") not in ("Obsidian Midnight", "Nordic Slate", "Emerald Forest", "Sunset Amber", "Academic Paper"):
             self._active_theme.update(saved_theme)
+
+        def _on_paint(ev):
+            try:
+                g = ev.Graphics
+                for rx, ry, rw, rh, fill_c, line_c in list(self._rounded_cards):
+                    g.setFillColor(fill_c)
+                    g.setLineColor(line_c if line_c is not None else fill_c)
+                    g.drawRoundedRect(rx, ry, rw, rh, 12, 12)
+            except Exception:
+                pass
+
+        try:
+            cont.getPeer().addPaintListener(_PaintListener(_on_paint))
+        except Exception:
+            pass
 
         btn_edit = make_ctrl("Button", "btnEdit", 8, 92, 52, 20, {"Label": "✎ Edit", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
         btn_retry = make_ctrl("Button", "btnRetry", 64, 92, 56, 20, {"Label": "↻ Retry", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
@@ -868,26 +980,37 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                         item[4].setVisible(False)
             visible.reverse()
             last_user_idx = max((i for i, it in enumerate(visible) if it[1]), default=-1)
+            t = self._active_theme
+            pri_c = _hex_to_int(t.get("primary_color"), 0x1D63D8)
+            surf_c = _hex_to_int(t.get("bg_surface"), 0x1E2430)
+            bdr_c = _hex_to_int(t.get("border_color"), 0x2D3545)
+            cards = [(8, ch - 76, cw - 16, 60, surf_c, bdr_c)]
             y = top_y
             for i, (b_ctrl, is_user, _, bh, av_ctrl) in enumerate(visible):
-                bw = int((cw - 18) * 0.78) if is_user else max(160, cw - 44)
-                bx = (cw - 10 - bw) if is_user else 32
+                bw = int((cw - 24) * 0.78) if is_user else max(150, cw - 52)
+                bx = (cw - 16 - bw) if is_user else 36
                 b_ctrl.setPosSize(bx, y, bw, bh, 15)
                 b_ctrl.setVisible(True)
+                cards.append((bx - 6, y - 3, bw + 12, bh + 6, pri_c if is_user else surf_c, None))
                 if av_ctrl:
                     av_ctrl.setPosSize(8, y + 4, 20, 18, 15)
                     av_ctrl.setVisible(True)
                 if i == last_user_idx:
-                    btn_edit.setPosSize(bx + bw - 112, y + bh + 3, 52, 20, 15)
-                    btn_retry.setPosSize(bx + bw - 56, y + bh + 3, 56, 20, 15)
+                    btn_edit.setPosSize(bx + bw - 112, y + bh + 6, 52, 20, 15)
+                    btn_retry.setPosSize(bx + bw - 56, y + bh + 6, 56, 20, 15)
                     btn_edit.setVisible(True)
                     btn_retry.setVisible(True)
-                    y += bh + 28
+                    y += bh + 30
                 else:
-                    y += bh + 10
+                    y += bh + 12
             if last_user_idx == -1:
                 btn_edit.setVisible(False)
                 btn_retry.setVisible(False)
+            self._rounded_cards = cards
+            try:
+                cont.getPeer().invalidate(0)
+            except Exception:
+                pass
 
         def _add_bubble(role, text):
             cur_ps = cont.getPosSize()
@@ -939,8 +1062,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         btn_reject = make_ctrl("Button", "btnReject", 200, h - 114, 72, 26, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
         btn_approve.setVisible(False)
         btn_reject.setVisible(False)
-        txt_in = make_ctrl("Edit", "txtInput", 10, h - 74, w - 62, 58, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2, "Text": ""})
-        btn_send = make_ctrl("Button", "btnSend", w - 48, h - 74, 38, 58, {"Label": "➤", "DefaultButton": True, "BackgroundColor": 0x1D63D8, "TextColor": 0xFFFFFF})
+        txt_in = make_ctrl("Edit", "txtInput", 14, h - 70, w - 68, 48, {"MultiLine": True, "Border": 0, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2, "Text": ""})
+        btn_send = make_ctrl("Button", "btnSend", w - 50, h - 68, 36, 44, {"Label": "➤", "DefaultButton": True, "BackgroundColor": 0x1D63D8, "TextColor": 0xFFFFFF})
 
         def on_resize(nw, nh):
             nw, nh = max(260, nw), max(380, nh)
@@ -951,8 +1074,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             w_app = max(140, nw - 100)
             btn_approve.setPosSize(10, nh - 114, w_app, 26, 15)
             btn_reject.setPosSize(16 + w_app, nh - 114, 74, 26, 15)
-            txt_in.setPosSize(10, nh - 74, nw - 62, 58, 15)
-            btn_send.setPosSize(nw - 48, nh - 74, 38, 58, 15)
+            txt_in.setPosSize(14, nh - 70, nw - 68, 48, 15)
+            btn_send.setPosSize(nw - 50, nh - 68, 36, 44, 15)
             _layout_bubbles()
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
@@ -992,6 +1115,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 bm.TextColor = _contrast_fg(pri_c) if is_user else txt_pri
                 if av_ctrl:
                     av_ctrl.getModel().TextColor = pri_c
+            _layout_bubbles()
 
         _THEME_LISTENERS.append(_apply_panel_theme)
         _apply_panel_theme(self._active_theme)

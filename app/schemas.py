@@ -163,6 +163,7 @@ class ThemeSpec(BaseModel):
     accent_color: str = "#22C55E"
     symbol_style: str = "colibre_dark"
     color_scheme: str = "LibreOffice Dark"
+    ui_mode: str = "standard"
     heading_font: str = "Liberation Sans"
     body_font: str = "Liberation Serif"
     heading_size_pt: int = Field(default=16, ge=10, le=36)
