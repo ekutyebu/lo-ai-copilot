@@ -414,3 +414,40 @@ def test_copilot_chat_stream_sse(client, monkeypatch):
     assert r.status_code == 200
     assert '"type": "token", "text": "Hello "' in r.text
     assert '"type": "done", "content": "Hello world!"' in r.text
+
+
+def test_personas_and_workspaces_crud_and_chat_context(client, monkeypatch):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+
+    p_res = c.post(
+        "/api/v1/copilot/personas",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"name": "Legal Editor", "system_prompt": "Always cite clause numbers."},
+    )
+    assert p_res.status_code == 201
+    pid = p_res.json()["id"]
+
+    w_res = c.post(
+        "/api/v1/copilot/workspaces",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"name": "Q4 Contracts", "instructions": "Use UK English spelling."},
+    )
+    assert w_res.status_code == 201
+    wid = w_res.json()["id"]
+
+    captured = {}
+
+    async def mock_chat(url, model, message):
+        captured["msg"] = message
+        return "Reviewed under clause 4."
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.chat_reply", mock_chat)
+    chat = c.post(
+        "/api/v1/copilot/chat",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"message": "Check section 4", "mode": "chat", "persona_id": pid, "workspace_id": wid},
+    )
+    assert chat.status_code == 200
+    assert "Legal Editor" in captured["msg"]
+    assert "Q4 Contracts" in captured["msg"]

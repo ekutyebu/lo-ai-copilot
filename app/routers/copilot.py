@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.adapters import ollama_adapter, uno_adapter
 from app.config import settings
 from app.db import get_db
-from app.models import AuditEvent, ChatMessage, Document, DocumentVersion, ThemePreset, User
+from app.models import AuditEvent, ChatMessage, Document, DocumentVersion, Persona, ProjectWorkspace, ThemePreset, User
 from app.schemas import (
     ChatMessageOut,
     ChatTurnRequest,
@@ -16,8 +16,10 @@ from app.schemas import (
     DocumentOut,
     DocumentPlan,
     EditActionPlan,
+    PersonaCreate,
     ThemePresetOut,
     ThemeSpec,
+    WorkspaceCreate,
 )
 from app.security import (
     check_and_consume_quota,
@@ -106,6 +108,85 @@ def get_audit_events(
         }
         for r in rows
     ]
+
+
+@router.get("/personas")
+def list_personas(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    builtin = [
+        {"id": "builtin-exec", "name": "Executive Writer", "description": "Crisp, board-ready business prose", "system_prompt": "Write in a crisp, executive business tone.", "default_model": settings.OLLAMA_MODEL},
+        {"id": "builtin-acad", "name": "Academic Reviewer", "description": "Rigorous scholarly style and clarity", "system_prompt": "Use formal academic tone with clear logical structure.", "default_model": settings.OLLAMA_MODEL},
+        {"id": "builtin-calc", "name": "Calc Formula Expert", "description": "Spreadsheet formulas and data summaries", "system_prompt": "Specialize in LibreOffice Calc formulas and tabular analysis.", "default_model": settings.OLLAMA_MODEL},
+    ]
+    custom = db.query(Persona).filter(Persona.owner_id == current_user.id).order_by(Persona.created_at.desc()).all()
+    return builtin + [{"id": p.id, "name": p.name, "description": p.description, "system_prompt": p.system_prompt, "default_model": p.default_model} for p in custom]
+
+
+@router.post("/personas", status_code=status.HTTP_201_CREATED)
+def create_persona(
+    payload: PersonaCreate,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    check_malicious_prompt(payload.system_prompt, current_user.id, None, db)
+    p = Persona(
+        owner_id=current_user.id,
+        name=payload.name,
+        description=payload.description,
+        system_prompt=payload.system_prompt,
+        default_model=payload.default_model,
+    )
+    db.add(p)
+    log_audit(db, actor_id=current_user.id, action="persona.created", details={"name": p.name})
+    db.commit()
+    db.refresh(p)
+    return {"id": p.id, "name": p.name, "description": p.description, "system_prompt": p.system_prompt, "default_model": p.default_model}
+
+
+@router.get("/workspaces")
+def list_workspaces(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.query(ProjectWorkspace).filter(ProjectWorkspace.owner_id == current_user.id).order_by(ProjectWorkspace.created_at.desc()).all()
+    return [{"id": w.id, "name": w.name, "instructions": w.instructions, "pinned_doc_ids": w.pinned_doc_ids} for w in rows]
+
+
+@router.post("/workspaces", status_code=status.HTTP_201_CREATED)
+def create_workspace(
+    payload: WorkspaceCreate,
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    check_malicious_prompt(payload.instructions, current_user.id, None, db)
+    w = ProjectWorkspace(
+        owner_id=current_user.id,
+        name=payload.name,
+        instructions=payload.instructions,
+        pinned_doc_ids=payload.pinned_doc_ids,
+    )
+    db.add(w)
+    log_audit(db, actor_id=current_user.id, action="workspace.created", details={"name": w.name})
+    db.commit()
+    db.refresh(w)
+    return {"id": w.id, "name": w.name, "instructions": w.instructions, "pinned_doc_ids": w.pinned_doc_ids}
+
+
+def _resolve_persona_workspace_prefix(payload: ChatTurnRequest, user_id: str, db: Session) -> str:
+    parts = []
+    if payload.persona_id:
+        builtin_map = {
+            "builtin-exec": "Write in a crisp, executive business tone.",
+            "builtin-acad": "Use formal academic tone with clear logical structure.",
+            "builtin-calc": "Specialize in LibreOffice Calc formulas and tabular analysis.",
+        }
+        if payload.persona_id in builtin_map:
+            parts.append(f"[Persona Instruction]: {builtin_map[payload.persona_id]}")
+        else:
+            p = db.query(Persona).filter(Persona.id == payload.persona_id, Persona.owner_id == user_id).first()
+            if p:
+                parts.append(f"[Persona '{p.name}']: {p.system_prompt}")
+    if payload.workspace_id:
+        w = db.query(ProjectWorkspace).filter(ProjectWorkspace.id == payload.workspace_id, ProjectWorkspace.owner_id == user_id).first()
+        if w and w.instructions:
+            parts.append(f"[Project Workspace '{w.name}']: {w.instructions}")
+    return ("\n".join(parts) + "\n\n") if parts else ""
 
 
 @router.get("/themes", response_model=list[ThemePresetOut])
@@ -263,6 +344,7 @@ async def copilot_chat(
     db.flush()
 
     try:
+        prefix = _resolve_persona_workspace_prefix(payload, current_user.id, db)
         snippets = retrieve_relevant_snippets(current_user.id, payload.message, db, top_k=3)
         rag_ctx = ""
         if snippets:
@@ -271,22 +353,22 @@ async def copilot_chat(
             )
 
         if intent == "generate_doc":
-            plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message + rag_ctx)
+            plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + payload.message + rag_ctx)
             reply = f"Proposed document blueprint: '{plan.title}' ({len(plan.blocks)} blocks). Grant permission to build."
             extra = {"plan": plan.model_dump(), "latency_ms": ms, "rag_sources": [s["document_title"] for s in snippets]}
         elif intent == "create_theme":
-            theme, ms = await ollama_adapter.propose_theme(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message)
+            theme, ms = await ollama_adapter.propose_theme(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + payload.message)
             reply = f"Proposed theme '{theme.name}' ({theme.primary_color} / {theme.accent_color}, {theme.heading_font}). Grant permission to save."
             extra = {"theme": theme.model_dump(), "latency_ms": ms}
         elif intent == "edit_doc" and payload.document_id:
             doc = get_owned_document(payload.document_id, current_user, db)
             ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
             paragraphs = uno_adapter.list_paragraphs(ver.file_path)
-            edit_plan, ms = await ollama_adapter.propose_edit_action(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message, paragraphs)
+            edit_plan, ms = await ollama_adapter.propose_edit_action(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + payload.message, paragraphs)
             reply = f"Proposed edit ({edit_plan.action}): {edit_plan.summary}. Grant permission to apply."
             extra = {"edit_plan": edit_plan.model_dump(), "document_id": doc.id, "latency_ms": ms}
         else:
-            reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message + rag_ctx)
+            reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + payload.message + rag_ctx)
             extra = {"rag_sources": [s["document_title"] for s in snippets]} if snippets else {}
     except RuntimeError as exc:
         db.rollback()
@@ -316,6 +398,7 @@ async def copilot_chat_stream(
     check_malicious_prompt(payload.message, current_user.id, payload.document_id, db)
     check_and_consume_quota(current_user, db)
 
+    prefix = _resolve_persona_workspace_prefix(payload, current_user.id, db)
     snippets = retrieve_relevant_snippets(current_user.id, payload.message, db, top_k=3)
     rag_ctx = ""
     if snippets:
@@ -340,7 +423,7 @@ async def copilot_chat_stream(
         final_content = ""
         latency_ms = 0
         async for ev in ollama_adapter.stream_chat_events(
-            settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message + rag_ctx
+            settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + payload.message + rag_ctx
         ):
             if ev["type"] == "done":
                 final_content = ev["content"]

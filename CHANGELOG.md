@@ -3,7 +3,15 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
-- Future Phase B-E upgrades tracked in `implementation_plan.md`.
+- Future Phase C-E upgrades tracked in `implementation_plan.md`.
+
+## [3.2.0] - 2026-12-23
+### Added
+- **Phase B (Custom Personas / "Gems" & Project Workspaces)**:
+  - Added `Persona` and `ProjectWorkspace` SQLAlchemy models + Alembic migration (`add_personas_and_workspaces`).
+  - Added `GET/POST /api/v1/copilot/personas` (with built-in *Executive Writer*, *Academic Reviewer*, *Calc Formula Expert*) and `GET/POST /api/v1/copilot/workspaces`.
+  - Wired `persona_id` and `workspace_id` context injection into `/copilot/chat` and `/copilot/chat/stream`, plus Persona selector in `frontend/index.html`.
+  - Added `test_personas_and_workspaces_crud_and_chat_context` in `tests/test_api.py`.
 
 ## [3.1.0] - 2026-12-23
 ### Added

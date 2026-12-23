@@ -184,7 +184,22 @@ class ThemePresetOut(BaseModel):
 class ChatTurnRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     document_id: str | None = None
-    mode: Literal["auto", "generate_doc", "create_theme", "chat"] = "auto"
+    persona_id: str | None = None
+    workspace_id: str | None = None
+    mode: Literal["auto", "edit_doc", "generate_doc", "create_theme", "chat"] = "auto"
+
+
+class PersonaCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = ""
+    system_prompt: str = Field(min_length=1, max_length=2000)
+    default_model: str = "llama3.2:1b"
+
+
+class WorkspaceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    instructions: str = ""
+    pinned_doc_ids: list[str] = []
 
 
 class ChatMessageOut(BaseModel):
