@@ -32,7 +32,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.8.0"
+EXTENSION_VERSION = "3.8.1"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.8.0 (by 2BigDev)\n"
@@ -819,19 +819,25 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             return c
 
         cfg = _load_cfg()
-        lbl_status = make_ctrl("FixedText", "lblStatus", 8, 10, w - 114, 18, {"Label": "✦ AI Copilot", "TextColor": 0xECEEF2})
-        btn_hist = make_ctrl("Button", "btnHist", w - 102, 6, 58, 22, {"Label": "History", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
-        btn_cfg = make_ctrl("Button", "btnCfg", w - 40, 6, 32, 22, {"Label": "⚙", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        lbl_status = make_ctrl("FixedText", "lblStatus", 10, 10, w - 52, 18, {"Label": "✦ AI Copilot", "TextColor": 0xECEEF2})
+        btn_cfg = make_ctrl("Button", "btnCfg", w - 38, 6, 30, 22, {"Label": "⚙", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
 
+        # Hidden/compact mode state (defaults to auto; also accessible via Settings)
         cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 34, 96, 22, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "app_theme", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        cmb_mode.setVisible(False)
+        btn_hist = make_ctrl("Button", "btnHist", w - 102, 6, 58, 22, {"Label": "History", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        btn_hist.setVisible(False)
         btn_doc = make_ctrl("Button", "btnChipDoc", 110, 34, 80, 22, {"Label": "+ Proposal", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
+        btn_doc.setVisible(False)
         btn_proof = make_ctrl("Button", "btnChipProof", 196, 34, 80, 22, {"Label": "Proofread", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
+        btn_proof.setVisible(False)
 
         self._bubbles = []
         self._bubble_idx = 0
         self._active_theme = _get_default_theme(ctx)
-        if isinstance(cfg.get("active_theme"), dict):
-            self._active_theme.update(cfg["active_theme"])
+        saved_theme = cfg.get("active_theme")
+        if isinstance(saved_theme, dict) and saved_theme.get("name") != "Obsidian Midnight":
+            self._active_theme.update(saved_theme)
 
         btn_edit = make_ctrl("Button", "btnEdit", 8, 92, 52, 20, {"Label": "✎ Edit", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
         btn_retry = make_ctrl("Button", "btnRetry", 64, 92, 56, 20, {"Label": "↻ Retry", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
@@ -842,28 +848,35 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             cur_ps = cont.getPosSize()
             cw = max(240, cur_ps.Width or w)
             ch = max(380, cur_ps.Height or h)
-            top_y, bot_y = 66, ch - 122
+            has_pending = bool(self._last_plan or self._last_theme or self._last_edit_plan or self._last_app_theme)
+            top_y = 38
+            bot_y = ch - (122 if has_pending else 86)
             avail_h = max(120, bot_y - top_y)
             visible, used_h = [], 0
             seen_user = False
             for item in reversed(self._bubbles):
                 _, is_u, _, bh = item
                 extra = 20 if (is_u and not seen_user) else 0
-                if used_h + bh + 8 + extra <= avail_h or not visible:
+                if used_h + bh + 10 + extra <= avail_h or not visible:
                     visible.append(item)
-                    used_h += bh + 8 + extra
+                    used_h += bh + 10 + extra
                     if is_u:
                         seen_user = True
                 else:
                     item[0].setVisible(False)
+                    if item[4]:
+                        item[4].setVisible(False)
             visible.reverse()
             last_user_idx = max((i for i, it in enumerate(visible) if it[1]), default=-1)
             y = top_y
-            for i, (b_ctrl, is_user, _, bh) in enumerate(visible):
-                bw = int((cw - 16) * 0.78) if is_user else int((cw - 16) * 0.90)
-                bx = (cw - 8 - bw) if is_user else 8
+            for i, (b_ctrl, is_user, _, bh, av_ctrl) in enumerate(visible):
+                bw = int((cw - 18) * 0.78) if is_user else max(160, cw - 44)
+                bx = (cw - 10 - bw) if is_user else 32
                 b_ctrl.setPosSize(bx, y, bw, bh, 15)
                 b_ctrl.setVisible(True)
+                if av_ctrl:
+                    av_ctrl.setPosSize(8, y + 4, 20, 18, 15)
+                    av_ctrl.setVisible(True)
                 if i == last_user_idx:
                     btn_edit.setPosSize(bx + bw - 112, y + bh + 3, 52, 20, 15)
                     btn_retry.setPosSize(bx + bw - 56, y + bh + 3, 56, 20, 15)
@@ -871,7 +884,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     btn_retry.setVisible(True)
                     y += bh + 28
                 else:
-                    y += bh + 8
+                    y += bh + 10
             if last_user_idx == -1:
                 btn_edit.setVisible(False)
                 btn_retry.setVisible(False)
@@ -880,8 +893,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             cur_ps = cont.getPosSize()
             cw = max(240, cur_ps.Width or w)
             is_user = role == "user"
-            bw = int((cw - 16) * 0.78) if is_user else int((cw - 16) * 0.90)
-            chars_per_line = max(22, int(bw / 7))
+            bw = int((cw - 18) * 0.78) if is_user else max(160, cw - 44)
+            chars_per_line = max(20, int(bw / 7))
             lines_cnt = sum(max(1, (len(ln) + chars_per_line - 1) // chars_per_line) for ln in (text.splitlines() or [""]))
             bh = max(34, min(170, lines_cnt * 16 + 14))
             b_ctrl = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlEdit", ctx)
@@ -897,45 +910,49 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             b_ctrl.setModel(b_model)
             self._bubble_idx += 1
             cont.addControl(f"bubble_{self._bubble_idx}", b_ctrl)
-            self._bubbles.append((b_ctrl, is_user, text, bh))
+            av_ctrl = None
+            if not is_user:
+                av_ctrl = make_ctrl("FixedText", f"av_{self._bubble_idx}", 8, 40, 20, 18, {"Label": "✦", "TextColor": pri_c})
+            self._bubbles.append((b_ctrl, is_user, text, bh, av_ctrl))
             _layout_bubbles()
             return len(self._bubbles) - 1
 
         def _update_bubble(idx, new_text):
             if idx < 0 or idx >= len(self._bubbles):
                 return
-            b_ctrl, is_user, _, _ = self._bubbles[idx]
+            b_ctrl, is_user, _, _, av_ctrl = self._bubbles[idx]
             cur_ps = cont.getPosSize()
             cw = max(240, cur_ps.Width or w)
-            bw = int((cw - 16) * 0.78) if is_user else int((cw - 16) * 0.90)
-            chars_per_line = max(22, int(bw / 7))
+            bw = int((cw - 18) * 0.78) if is_user else max(160, cw - 44)
+            chars_per_line = max(20, int(bw / 7))
             lines_cnt = sum(max(1, (len(ln) + chars_per_line - 1) // chars_per_line) for ln in (new_text.splitlines() or [""]))
             bh = max(34, min(170, lines_cnt * 16 + 14))
             b_ctrl.getModel().Text = new_text
-            self._bubbles[idx] = (b_ctrl, is_user, new_text, bh)
+            self._bubbles[idx] = (b_ctrl, is_user, new_text, bh, av_ctrl)
             _layout_bubbles()
 
-        _add_bubble("assistant", "✦ Ask me to draft, review, or edit your document — or switch themes in Copilot Theme.")
+        _add_bubble("assistant", "Ask me to draft, review, or edit your document — or switch themes in Copilot Theme.")
 
-        prg_load = make_ctrl("ProgressBar", "prgLoad", 8, h - 118, w - 16, 4, {"ProgressValueMin": 0, "ProgressValueMax": 100, "ProgressValue": 0})
+        prg_load = make_ctrl("ProgressBar", "prgLoad", 10, h - 84, w - 20, 4, {"ProgressValueMin": 0, "ProgressValueMax": 100, "ProgressValue": 0})
         prg_load.setVisible(False)
-        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 112, 184, 26, {"Label": "🛡 Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x1E4D5C, "TextColor": 0xFFFFFF})
-        btn_reject = make_ctrl("Button", "btnReject", 198, h - 112, 78, 26, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
-        txt_in = make_ctrl("Edit", "txtInput", 8, h - 78, w - 58, 62, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2, "Text": ""})
-        btn_send = make_ctrl("Button", "btnSend", w - 46, h - 78, 38, 62, {"Label": "➤", "DefaultButton": True, "BackgroundColor": 0x1D63D8, "TextColor": 0xFFFFFF})
+        btn_approve = make_ctrl("Button", "btnApprove", 10, h - 114, 184, 26, {"Label": "🛡 Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x1E4D5C, "TextColor": 0xFFFFFF})
+        btn_reject = make_ctrl("Button", "btnReject", 200, h - 114, 72, 26, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        btn_approve.setVisible(False)
+        btn_reject.setVisible(False)
+        txt_in = make_ctrl("Edit", "txtInput", 10, h - 74, w - 62, 58, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2, "Text": ""})
+        btn_send = make_ctrl("Button", "btnSend", w - 48, h - 74, 38, 58, {"Label": "➤", "DefaultButton": True, "BackgroundColor": 0x1D63D8, "TextColor": 0xFFFFFF})
 
         def on_resize(nw, nh):
             nw, nh = max(260, nw), max(380, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
-            lbl_status.setPosSize(8, 10, max(100, nw - 114), 18, 15)
-            btn_hist.setPosSize(nw - 102, 6, 58, 22, 15)
-            btn_cfg.setPosSize(nw - 40, 6, 32, 22, 15)
-            prg_load.setPosSize(8, nh - 118, nw - 16, 4, 15)
-            w_app = max(140, nw - 102)
-            btn_approve.setPosSize(8, nh - 112, w_app, 26, 15)
-            btn_reject.setPosSize(14 + w_app, nh - 112, 78, 26, 15)
-            txt_in.setPosSize(8, nh - 78, nw - 58, 62, 15)
-            btn_send.setPosSize(nw - 46, nh - 78, 38, 62, 15)
+            lbl_status.setPosSize(10, 10, max(100, nw - 52), 18, 15)
+            btn_cfg.setPosSize(nw - 38, 6, 30, 22, 15)
+            prg_load.setPosSize(10, nh - 84, nw - 20, 4, 15)
+            w_app = max(140, nw - 100)
+            btn_approve.setPosSize(10, nh - 114, w_app, 26, 15)
+            btn_reject.setPosSize(16 + w_app, nh - 114, 74, 26, 15)
+            txt_in.setPosSize(10, nh - 74, nw - 62, 58, 15)
+            btn_send.setPosSize(nw - 48, nh - 74, 38, 58, 15)
             _layout_bubbles()
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
@@ -969,10 +986,12 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             txt_in.getModel().TextColor = txt_pri
             btn_send.getModel().BackgroundColor = pri_c
             btn_send.getModel().TextColor = _contrast_fg(pri_c)
-            for b_ctrl, is_user, _, _ in self._bubbles:
+            for b_ctrl, is_user, _, _, av_ctrl in self._bubbles:
                 bm = b_ctrl.getModel()
                 bm.BackgroundColor = pri_c if is_user else bg_surf
                 bm.TextColor = _contrast_fg(pri_c) if is_user else txt_pri
+                if av_ctrl:
+                    av_ctrl.getModel().TextColor = pri_c
 
         _THEME_LISTENERS.append(_apply_panel_theme)
         _apply_panel_theme(self._active_theme)
@@ -985,6 +1004,9 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             has_pending = bool(plan or theme or edit_plan or app_theme)
             btn_approve.setEnable(has_pending)
             btn_reject.setEnable(has_pending)
+            btn_approve.setVisible(has_pending)
+            btn_reject.setVisible(has_pending)
+            _layout_bubbles()
 
         def _active_doc_summary():
             ctrl = frame.getController()
