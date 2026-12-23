@@ -4,6 +4,11 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-23
+### Added
+- **First-Install & Post-Update Release Notes Dialog**: Automatically displays `What's New` + quick-start guide once after first installation or any extension update (`last_seen_version` in `~/.lo_ai_copilot_config.json`), plus **AI Copilot -> Release Notes & User Guide** menu entry.
+- **Full Documentation Suite**: Added [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), and overhauled [README.md](README.md) with badges, screenshots, setup guides, and GitHub discoverability optimizations.
+
 ## [3.6.5] - 2026-12-23
 ### Changed
 - Positioned **`✎ Edit`** and **`↻ Retry`** buttons directly underneath the latest user request bubble inside the chat stream, and restored the full **`✓ Grant Permission & Apply`** + **`Dismiss`** action bar.

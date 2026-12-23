@@ -1,59 +1,99 @@
-# Open-Source LibreOffice AI Copilot & Document Automation API
+<div align="center">
+  <img src="docs/screenshots/logo.jpg" alt="LibreOffice AI Copilot Logo" width="96" />
+  <h1>LibreOffice AI Copilot &amp; Theme Studio</h1>
+  <p><strong>Local-first AI Copilot, 1-click whole-app Theme Studio, and Document Automation Suite for LibreOffice Writer, Calc &amp; Impress — by 2BigDev.</strong></p>
 
-[![CI & Release OXT](https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+  <p>
+    <a href="https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml"><img src="https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml/badge.svg" alt="CI & Release OXT" /></a>
+    <a href="https://github.com/ekutyebu/lo-ai-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/ekutyebu/lo-ai-copilot?color=3B82F6" alt="Latest Release" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
+    <img src="https://img.shields.io/badge/LibreOffice-Writer%20%7C%20Calc%20%7C%20Impress-18A303" alt="LibreOffice Support" />
+    <img src="https://img.shields.io/badge/AI-Ollama%20Local%20LLM-0B0C0E" alt="Ollama Local LLM" />
+    <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
+  </p>
+</div>
 
-A local-first AI assistant, document automation REST API, and cross-platform LibreOffice `.oxt` extension (`Writer`, `Calc`, `Impress`) by **2BigDev**, built around human-in-the-loop approval, immutable SHA-256 versioning, RBAC, offline workspace RAG, and local privacy.
+<p align="center">
+  <img src="docs/screenshots/screenshot_writer_copilot.jpg" alt="LibreOffice AI Copilot Sidebar in Writer" width="760" />
+</p>
 
-## Core Principles
-1. **Human Approval**: AI never edits files directly (`proposed -> approved -> applied` / `Grant Permission & Apply`).
-2. **No Dangerous Execution**: No shell commands, no macros (`MacroExecutionMode = NEVER_EXECUTE`), no arbitrary tool calls.
-3. **Privacy (Local-First)**: Documents stay on `localhost` (`Ollama` + self-hosted `LanguageTool`). Startup checks refuse external/public endpoints.
-4. **Versioning**: Original files are preserved; every approved change creates `v2`, `v3`, etc. with SHA-256 hashes and `audit_events`.
-5. **Ownership & RBAC**: Resource-level authorization (`admin`, `editor`, `reviewer`, `reader`).
+---
 
-## Features
-- **FastAPI REST API (`/api/v1`)**: Auth/JWT, document import/templates, UNO paragraph/sheet/slide extraction, Ollama structured rewrites & full `DocumentPlan` blueprints, LanguageTool proofreading, Theme Studio, offline workspace RAG (`app/services/rag.py`), PDF export, version restore, and audit log (`GET /api/v1/copilot/audit`).
-- **Web UI (`http://localhost:8000/`)**: Dark obsidian chat workspace with distinct user/AI message bubbles, permission review cards, version history, theme presets, settings modal, and security audit viewer.
-- **LibreOffice `.oxt` Extension (`dist/lo-ai-copilot-2.7.0.oxt`)**: Docked Sidebar tab (`CopilotDeck`) for Writer, Calc, and Impress with message bubbles, quick-action chips, live document editing (`edit_doc`), theme application, and settings configuration.
-- **CI/CD**: GitHub Actions workflow (`.github/workflows/ci.yml`) running Pytest and packaging `lo-ai-copilot.oxt`.
+## Why LibreOffice AI Copilot?
 
-## Quick Start (Ubuntu Linux — Primary Target)
-1. Install system packages (`python3-uno`, LibreOffice, PostgreSQL, Java JRE):
-   ```bash
-   sudo apt update
-   sudo apt install -y git python3 python3-venv python3-pip python3-uno \
-     libreoffice-writer libreoffice-calc libreoffice-impress default-jre curl postgresql
-   ```
-2. Copy `.env.example` to `.env`, create the `copilot` PostgreSQL user & database, and create the virtual environment with `--system-site-packages` (required for `uno`):
-   ```bash
-   cp .env.example .env
-   python3 -m venv --system-site-packages .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   alembic upgrade head
-   python -m app.seed
-   ```
-3. Start local services (Ollama `:11434`, LanguageTool `:8081`, LibreOffice headless `:2002`, FastAPI `:8000`):
-   ```bash
-   ollama pull llama3.2:1b
-   soffice --headless --invisible --norestore -env:UserInstallation=file:///tmp/lo_profile_api --accept="socket,host=127.0.0.1,port=2002;urp;" &
-   uvicorn app.main:app --reload
-   ```
-4. Run automated tests:
-   ```bash
-   pytest -v --tb=short
-   ```
-5. Install the cross-platform `.oxt` extension (`dist/lo-ai-copilot.oxt`, works on Ubuntu, macOS, and Windows) via LibreOffice **Tools → Extension Manager → Add...** (see [docs/STORE_PUBLISHING.md](docs/STORE_PUBLISHING.md) for `extensions.libreoffice.org` submission & auto-update setup).
+Most AI office plugins send your private documents to cloud APIs and overwrite files without guardrails. **LibreOffice AI Copilot** runs **100% locally** (`Ollama` + self-hosted `LanguageTool` + `LibreOffice UNO`), keeps you in control with **human-in-the-loop approval**, and brings an **Antigravity-inspired Sidebar & Theme Studio** directly into LibreOffice.
+
+### Key Features
+- **Docked `AI Copilot` Sidebar (`Writer`, `Calc`, `Impress`)**:
+  - Same-window proposal insertion (`Title`, `Heading 1/2`, paragraphs, bullet lists, native tables).
+  - Non-freezing animated loaders (`ProgressBar` + live thinking spinner) and under-bubble **`✎ Edit`** & **`↻ Retry`** controls.
+  - Multi-model selector (`llama3.2:1b`, `llama3.2:3b`, `qwen2.5:3b/7b`, `mistral`, `gemma2:2b`).
+  - First-install & post-update **What's New & How to Use** release notes dialog.
+- **1-Click `Copilot Theme` Tab**:
+  - Built-in curated themes (*Obsidian Midnight*, *Nordic Slate*, *Academic Paper*, *Emerald Forest*, *Sunset Amber*) + user-generated themes + in-tab AI theme generator.
+  - Simultaneously updates **LibreOffice 26.8+** (`ApplicationAppearance`, `SymbolStyle`, `ColorSchemes`) and **all Copilot Sidebar panels** in 1 click, with **`↺ Reset Default`**.
+- **FastAPI REST API (`/api/v1`) & Web Studio**:
+  - Mandatory JWT Auth + RBAC (`admin`, `editor`, `reviewer`, `reader`), Neon/PostgreSQL persistence, immutable SHA-256 document versioning, and audit logging.
+  - SSE streaming (`/api/v1/copilot/chat/stream`), Custom Personas & Project Workspaces, Word-level inline diffs, local Vision extraction, and cited workspace RAG.
+- **MCP Server & Slash Skills**:
+  - Stdio JSON-RPC 2.0 MCP server ([mcp_server.py](mcp_server.py)) exposing `list_paragraphs`, `propose_rewrite`, `proofread_text`, and `compute_word_diff`.
+  - Built-in slash skills: `/help`, `/summarize`, `/table`, `/translate`, `/theme`.
+
+---
+
+## Core Security & Privacy Rules
+1. **Human Approval**: AI never edits files directly (`proposed -> approved -> applied` / `✓ Grant Permission & Apply`).
+2. **No Dangerous Execution**: Shell commands, macros (`MacroExecutionMode = NEVER_EXECUTE`), and dangerous spreadsheet formulas (`=WEBSERVICE`, `=DDE`, `=SHELL`) are blocked.
+3. **Local-First Privacy**: Documents and prompts stay on `127.0.0.1` (`Ollama` + local `LanguageTool`).
+4. **Immutable Versioning**: Every approved change creates a new SHA-256-hashed version (`v1`, `v2`, ...) with `audit_events`.
+5. **RBAC & Ownership**: Strict per-user resource ownership and role checks.
+
+---
+
+## Quick Start
+
+### 1. Install the LibreOffice Extension (`.oxt` — Windows, Ubuntu, macOS)
+1. Download `lo-ai-copilot.oxt` from [**Latest Release**](https://github.com/ekutyebu/lo-ai-copilot/releases/latest) (or the LibreOffice Extensions Store).
+2. In LibreOffice: **Tools → Extension Manager... → Add...** -> select `lo-ai-copilot.oxt`.
+3. Restart LibreOffice completely and open the Sidebar (`Ctrl+F5`).
+
+### 2. Run Local Services (Windows)
+```powershell
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements.txt
+ollama pull llama3.2:1b
+.\scripts\start_services.ps1
+```
+
+### 3. Run Local Services (Ubuntu Linux)
+```bash
+sudo apt update && sudo apt install -y python3-uno libreoffice-writer libreoffice-calc libreoffice-impress default-jre postgresql
+cp .env.example .env
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+ollama pull llama3.2:1b
+uvicorn app.main:app --reload
+```
+
+### 4. Run Automated Tests
+```bash
+pytest -v --tb=short
+```
+
+---
 
 ## Documentation
-- [docs/architecture.md](docs/architecture.md) — Architecture, Actor Matrix, ERD, and Sequence Diagrams
-- [docs/REPORT_AND_EVIDENCE.md](docs/REPORT_AND_EVIDENCE.md) — Technical Report, LIVE/MOCK Provider Evidence, and 5 Mandatory Demos
-- [docs/openapi.json](docs/openapi.json) — Exported OpenAPI 3.x Specification
-- [docs/STORE_PUBLISHING.md](docs/STORE_PUBLISHING.md) — Setup & LibreOffice Extensions Store Publishing Guide
-- [CHANGELOG.md](CHANGELOG.md) — Version History
-- [CONTRIBUTING.md](CONTRIBUTING.md) — How to Contribute
-- [SECURITY.md](SECURITY.md) — Security Model & Vulnerability Reporting
+- [**User Guide (`docs/USER_GUIDE.md`)**](docs/USER_GUIDE.md) — Step-by-step guide for installing, chatting, editing, retrying, and 1-click theming.
+- [**Release Notes (`RELEASE_NOTES.md`)**](RELEASE_NOTES.md) — What's new in `v3.7.0` and recent releases.
+- [**Architecture (`docs/architecture.md`)**](docs/architecture.md) — System architecture, ERD, and sequence diagrams.
+- [**OpenAPI Spec (`docs/openapi.json`)**](docs/openapi.json) — Exported OpenAPI 3.x schema.
+- [**Store Publishing (`docs/STORE_PUBLISHING.md`)**](docs/STORE_PUBLISHING.md) — LibreOffice Extensions Store & auto-update feed guide.
+- [**Changelog (`CHANGELOG.md`)**](CHANGELOG.md) | [**Contributing (`CONTRIBUTING.md`)**](CONTRIBUTING.md) | [**Security (`SECURITY.md`)**](SECURITY.md)
 
-## Contributing
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and check open issues or submit a PR.
+---
+
+## Contributing & Support
+If you find this project useful, please **⭐ Star the repository** on GitHub!  
+PRs, theme presets, and bug reports are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).

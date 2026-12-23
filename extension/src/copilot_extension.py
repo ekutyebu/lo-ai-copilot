@@ -30,6 +30,23 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
+EXTENSION_VERSION = "3.7.0"
+
+RELEASE_NOTES_TEXT = (
+    "LibreOffice AI Copilot v3.7.0 (by 2BigDev)\n"
+    "=========================================\n\n"
+    "WHAT'S NEW IN v3.7.0:\n"
+    "• First-Install & Post-Update Release Notes: Shows automatically once on first install or after every update.\n"
+    "• Copilot Theme Tab: 1-click unified theming for BOTH Copilot and LibreOffice 26.8+ (Appearance, Icons & ColorSchemes), plus built-in & AI-generated themes.\n"
+    "• Same-Window Proposals: 'Grant Permission & Apply' inserts titles, headings, lists & tables directly into your active Writer document.\n"
+    "• Non-Freezing Loaders: Animated progress bar & live thinking spinner.\n"
+    "• Edit & Retry: Edit or re-run your last prompt right under your message bubble.\n\n"
+    "HOW TO USE THIS EXTENSION:\n"
+    "1. Open the Sidebar (Ctrl+F5) and click the 'AI Copilot' or 'Copilot Theme' icon.\n"
+    "2. Sign in or create an account when prompted (stored securely as JWT).\n"
+    "3. Type a prompt (or click '+ Proposal' / 'Dark LO' / 'Proofread') and press '↑ Send'.\n"
+    "4. Review the AI proposal and click '✓ Grant Permission & Apply' to apply it safely."
+)
 
 DEFAULT_THEMES = [
     {
@@ -128,6 +145,7 @@ DEFAULT_CONFIG = {
     "languagetool_url": "http://localhost:8081",
     "active_theme": None,
     "custom_themes": [],
+    "last_seen_version": "",
 }
 
 
@@ -356,6 +374,50 @@ def _apply_unified_theme(ctx, spec):
     return theme
 
 
+def _show_release_notes_dialog(ctx, frame, is_first_install=False):
+    """Display release notes and quick-start guide dialog."""
+    smgr = ctx.ServiceManager
+    dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
+    dlg_model.Width = 280
+    dlg_model.Height = 205
+    dlg_model.Title = (
+        f"Welcome to AI Copilot v{EXTENSION_VERSION} (2BigDev)"
+        if is_first_install
+        else f"What's New — AI Copilot v{EXTENSION_VERSION}"
+    )
+
+    _add_ctrl(
+        dlg_model,
+        "Edit",
+        "edNotes",
+        8,
+        8,
+        264,
+        166,
+        {"MultiLine": True, "ReadOnly": True, "VScroll": True, "Border": 2, "Text": RELEASE_NOTES_TEXT},
+    )
+    _add_ctrl(dlg_model, "Button", "btnOk", 192, 180, 80, 18, {"Label": "Got it!", "DefaultButton": True})
+
+    dlg = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
+    dlg.setModel(dlg_model)
+    toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
+    dlg.createPeer(toolkit, frame.getContainerWindow() if frame else None)
+    dlg.getControl("btnOk").addActionListener(_ClickListener(lambda: dlg.endExecute()))
+    dlg.execute()
+    dlg.dispose()
+
+
+def _maybe_show_release_notes(ctx, frame):
+    """Show release notes ONLY on first-ever install or after an extension update."""
+    cfg = _load_cfg()
+    prev = str(cfg.get("last_seen_version") or "").strip()
+    if prev == EXTENSION_VERSION:
+        return
+    cfg["last_seen_version"] = EXTENSION_VERSION
+    _save_cfg(cfg)
+    _show_release_notes_dialog(ctx, frame, is_first_install=(not prev))
+
+
 def _open_auth_dialog(ctx, frame):
     """Mandatory Sign In / Create Account dialog backed by PostgreSQL API."""
     cfg = _load_cfg()
@@ -482,6 +544,9 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
                 return
         if url.Path == "settings":
             self._open_settings_dialog()
+            return
+        if url.Path == "whatsnew":
+            _show_release_notes_dialog(self.ctx, self.frame, is_first_install=False)
             return
 
         if not _ensure_token(self.ctx, self.frame):
@@ -1170,6 +1235,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         btn_doc.addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
         btn_theme.addActionListener(_ClickListener(lambda: txt_in.setText("Switch LibreOffice to LibreOffice Dark theme with colibre_dark icons")))
         btn_proof.addActionListener(_ClickListener(on_proof))
+        threading.Thread(target=lambda: (time.sleep(0.4), _maybe_show_release_notes(ctx, frame)), daemon=True).start()
 
     def getRealInterface(self):
         return self
