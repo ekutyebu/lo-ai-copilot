@@ -3,7 +3,7 @@
              xmlns:xlink="http://www.w3.org/1999/xlink"
              xmlns:l="http://openoffice.org/extensions/description/2006">
   <identifier value="org.group11.loaicopilot" />
-  <version value="3.11.1" />
+  <version value="3.11.2" />
   <display-name>
     <name lang="en">LibreOffice AI Copilot (Local-First)</name>
   </display-name>

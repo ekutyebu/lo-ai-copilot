@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.11.2] - 2026-12-23
+### Fixed
+- Fixed `503 Service Unavailable` when clicking `Grant Permission & Apply` on a document proposal while connected to the cloud Render backend: active Writer windows now insert directly via `_insert_plan_into_active_writer` without requiring remote headless UNO.
+
 ## [3.11.1] - 2026-12-23
 ### Changed
 - Pointed default extension `api_url` to live hosted backend (`https://lo-ai-copilot-api.onrender.com`) backed by Neon PostgreSQL so Store users can Sign In / Create Account out of the box.

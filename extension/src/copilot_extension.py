@@ -33,7 +33,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.11.1"
+EXTENSION_VERSION = "3.11.2"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.10.0 (by 2BigDev)\n"
@@ -1482,14 +1482,14 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     _add_bubble("assistant", f"✓ Applied edit: {self._last_edit_plan.get('summary')}")
                     set_pending()
                 elif self._last_plan:
-                    doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
-                    file_path = doc_res["versions"][0]["file_path"]
                     ctrl = frame.getController() if frame else None
                     active_doc = ctrl.getModel() if ctrl else None
                     if active_doc and active_doc.supportsService("com.sun.star.text.TextDocument"):
                         _insert_plan_into_active_writer(active_doc, self._last_plan)
-                        _add_bubble("assistant", f"✓ Inserted '{doc_res['title']}' into this window!")
+                        _add_bubble("assistant", f"✓ Inserted '{self._last_plan.get('title', 'Proposal')}' into this window!")
                     else:
+                        doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
+                        file_path = doc_res["versions"][0]["file_path"]
                         desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
                         desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                         _add_bubble("assistant", f"✓ Built '{doc_res['title']}' (v1.odt)")
