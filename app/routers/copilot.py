@@ -281,6 +281,19 @@ def list_curated_themes():
             heading_font="Liberation Serif",
             body_font="Liberation Serif",
         ).model_dump(),
+        ThemeSpec(
+            name="Obsidian Midnight",
+            description="Deep obsidian dark workspace with electric blue accents",
+            bg_primary="#0B0C0E",
+            bg_surface="#18191D",
+            border_color="#27282E",
+            text_primary="#ECEEF2",
+            text_muted="#8B8F99",
+            primary_color="#3B82F6",
+            accent_color="#22C55E",
+            symbol_style="colibre_dark",
+            color_scheme="LibreOffice Dark",
+        ).model_dump(),
     ]
 
 
