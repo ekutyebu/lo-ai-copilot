@@ -2,6 +2,15 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
+# 0. Start Ollama (port 11434) if not listening
+if (!(netstat -ano | Select-String ":11434\s")) {
+    $ollamaExe = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
+    if (Test-Path $ollamaExe) {
+        Start-Process -FilePath $ollamaExe -ArgumentList "serve" -WindowStyle Minimized
+        Write-Host "Started Ollama on :11434"
+    }
+}
+
 # 1. Start LanguageTool (port 8081) if not listening
 if (!(netstat -ano | Select-String ":8081\s")) {
     $java = (Get-ChildItem "C:\Program Files\Eclipse Adoptium" -Recurse -Filter "java.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName)
