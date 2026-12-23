@@ -33,7 +33,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.10.0"
+EXTENSION_VERSION = "3.11.0"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.10.0 (by 2BigDev)\n"
@@ -941,9 +941,45 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         cmb_hist = make_ctrl("ListBox", "cmbHist", w - 124, 6, 82, 22, {"Dropdown": True, "StringItemList": ("History ▾", "+ New Project...", "↻ Recent Chats"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
         btn_cfg = make_ctrl("Button", "btnCfg", w - 38, 6, 30, 22, {"Label": "⚙", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
 
-        # Hidden/compact mode state (defaults to auto; also accessible via Settings)
+        # Clean sub-header row: Actions dropdown + Model dropdown
         cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 34, 96, 22, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "app_theme", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
         cmb_mode.setVisible(False)
+        half_top = max(110, (w - 22) // 2)
+        cmb_actions = make_ctrl(
+            "ListBox",
+            "cmbActions",
+            8,
+            34,
+            half_top,
+            22,
+            {
+                "Dropdown": True,
+                "StringItemList": (
+                    "Actions ▾",
+                    "✎ Proofread Selection",
+                    "✦ + Proposal",
+                    "↻ Rewrite Selection",
+                    "Mode: auto",
+                    "Mode: edit_doc",
+                    "Mode: generate_doc",
+                    "Mode: create_theme",
+                    "Mode: chat",
+                ),
+                "SelectedItems": (0,),
+                "BackgroundColor": 0x1E2430,
+                "TextColor": 0xECEEF2,
+            },
+        )
+        mod_idx = SUPPORTED_MODELS.index(cfg["ollama_model"]) if cfg["ollama_model"] in SUPPORTED_MODELS else 0
+        cmb_model = make_ctrl(
+            "ListBox",
+            "cmbModel",
+            14 + half_top,
+            34,
+            half_top,
+            22,
+            {"Dropdown": True, "StringItemList": SUPPORTED_MODELS, "SelectedItems": (mod_idx,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2},
+        )
         btn_doc = make_ctrl("Button", "btnChipDoc", 110, 34, 80, 22, {"Label": "+ Proposal", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
         btn_doc.setVisible(False)
         btn_proof = make_ctrl("Button", "btnChipProof", 196, 34, 80, 22, {"Label": "Proofread", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
@@ -982,7 +1018,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             cw = max(240, cur_ps.Width or w)
             ch = max(380, cur_ps.Height or h)
             has_pending = bool(self._last_plan or self._last_theme or self._last_edit_plan or self._last_app_theme)
-            top_y = 38
+            top_y = 64
             bot_y = ch - (122 if has_pending else 86)
             avail_h = max(120, bot_y - top_y)
             visible, used_h = [], 0
@@ -1095,6 +1131,9 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             btn_new.setPosSize(nw - 174, 6, 46, 22, 15)
             cmb_hist.setPosSize(nw - 124, 6, 82, 22, 15)
             btn_cfg.setPosSize(nw - 38, 6, 30, 22, 15)
+            ht = max(110, (nw - 22) // 2)
+            cmb_actions.setPosSize(8, 34, ht, 22, 15)
+            cmb_model.setPosSize(14 + ht, 34, ht, 22, 15)
             prg_load.setPosSize(10, nh - 84, nw - 20, 4, 15)
             w_app = max(140, nw - 100)
             btn_approve.setPosSize(10, nh - 114, w_app, 26, 15)
@@ -1120,6 +1159,10 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             lbl_status.getModel().TextColor = txt_pri
             cmb_mode.getModel().BackgroundColor = bg_surf
             cmb_mode.getModel().TextColor = txt_pri
+            cmb_actions.getModel().BackgroundColor = bg_surf
+            cmb_actions.getModel().TextColor = txt_pri
+            cmb_model.getModel().BackgroundColor = bg_surf
+            cmb_model.getModel().TextColor = txt_pri
             btn_new.getModel().BackgroundColor = bg_surf
             btn_new.getModel().TextColor = txt_pri
             cmb_hist.getModel().BackgroundColor = bg_surf
@@ -1676,6 +1719,48 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
             threading.Thread(target=_voice_worker, daemon=True).start()
 
+        def _on_actions_select():
+            pos = cmb_actions.getSelectedItemPos()
+            if pos <= 0:
+                return
+            sel = cmb_actions.getSelectedItem()
+            cmb_actions.selectItemPos(0, True)
+            if sel == "✎ Proofread Selection":
+                on_proof()
+            elif sel == "✦ + Proposal":
+                txt_in.setText("Create a 1-page project proposal with a budget table")
+            elif sel == "↻ Rewrite Selection":
+                h_rw = CopilotHandler(ctx)
+                h_rw.frame = frame
+                ctrl = frame.getController() if frame else None
+                s = ctrl.getSelection() if ctrl else None
+                if not s or s.getCount() == 0 or not s.getByIndex(0).getString().strip():
+                    _add_bubble("assistant", "⚠ Select text in your document first to rewrite.")
+                else:
+                    h_rw._handle_rewrite(s.getByIndex(0), s.getByIndex(0).getString().strip())
+            elif sel.startswith("Mode: "):
+                m_val = sel.replace("Mode: ", "").strip()
+                modes = ("auto", "edit_doc", "app_theme", "generate_doc", "create_theme", "chat")
+                if m_val in modes:
+                    cmb_mode.selectItemPos(modes.index(m_val), True)
+                    _add_bubble("assistant", f"✦ Switched mode to '{m_val}'.")
+
+        def _on_model_select():
+            m_name = cmb_model.getSelectedItem()
+            if not m_name:
+                return
+            c = _load_cfg()
+            if c.get("ollama_model") == m_name:
+                return
+            c["ollama_model"] = m_name
+            _save_cfg(c)
+            if c.get("jwt_token"):
+                try:
+                    _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/settings", {"ollama_model": m_name}, method="PUT", token=c["jwt_token"])
+                except Exception:
+                    pass
+            _add_bubble("assistant", f"✦ Model switched to '{m_name}'.")
+
         btn_send.addActionListener(_ClickListener(lambda: on_send()))
         btn_approve.addActionListener(_ClickListener(on_approve))
         btn_reject.addActionListener(_ClickListener(on_reject))
@@ -1683,6 +1768,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         btn_retry.addActionListener(_ClickListener(on_retry))
         btn_new.addActionListener(_ClickListener(lambda: (setattr(self, "_active_workspace_id", None), _clear_chat_for_new())))
         cmb_hist.addItemListener(_ItemListener(_on_hist_select))
+        cmb_actions.addItemListener(_ItemListener(_on_actions_select))
+        cmb_model.addItemListener(_ItemListener(_on_model_select))
         btn_upload.addActionListener(_ClickListener(_on_upload))
         btn_voice.addActionListener(_ClickListener(_on_voice))
         btn_cfg.addActionListener(_ClickListener(on_cfg))

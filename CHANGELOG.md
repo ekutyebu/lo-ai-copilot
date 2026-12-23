@@ -4,6 +4,11 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-23
+### Added
+- **`Actions ▾` Dropdown (`cmbActions`)**: Restored `✎ Proofread Selection`, `✦ + Proposal`, `↻ Rewrite Selection`, and chat mode switching (`Mode: auto/edit_doc/generate_doc/create_theme/chat`) in a clean dropdown.
+- **`Model` Dropdown (`cmbModel`)**: Quick-switch between `llama3.2:1b`, `llama3.2:3b`, `qwen2.5:3b`, `qwen2.5:7b`, `mistral`, and `gemma2:2b` directly from the Sidebar.
+
 ## [3.10.0] - 2026-12-23
 ### Added & Fixed
 - **Upload (`📎`) & Voice Chat (`🎤`) in Sidebar**: Attach images (via `/api/v1/copilot/vision/extract`) or documents directly from the input bar, or dictate prompts locally using Windows Speech Recognition (`System.Speech`).
