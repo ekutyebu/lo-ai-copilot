@@ -10,13 +10,14 @@ import urllib.request
 import uvicorn
 
 try:
+    import gradio as gr
     import spaces  # type: ignore
 
     @spaces.GPU
-    def _hf_zerogpu_hook() -> str:
-        return "ok"
+    def _hf_zerogpu_chat_status(prompt: str = "ping") -> str:
+        return f"LibreOffice AI Copilot API + Ollama ready ({prompt})"
 except Exception:
-    pass
+    gr = None  # type: ignore
 
 
 def _ensure_ollama() -> str:
