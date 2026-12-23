@@ -67,4 +67,11 @@ if __name__ == "__main__":
     subprocess.run(["alembic", "upgrade", "head"], check=False)
     subprocess.run(["python", "-m", "app.seed"], check=False)
     port = int(os.environ.get("PORT", "7860"))
-    uvicorn.run("app.main:app", host="0.0.0.0", port=port)
+    from app.main import app as fastapi_app
+    if gr is not None:
+        with gr.Blocks(title="LibreOffice AI Copilot API") as _demo:
+            gr.Markdown("# LibreOffice AI Copilot API + Ollama")
+            out = gr.Textbox(label="Status")
+            gr.Button("Check ZeroGPU").click(_hf_zerogpu_chat_status, outputs=out)
+        fastapi_app = gr.mount_gradio_app(fastapi_app, _demo, path="/gradio")
+    uvicorn.run(fastapi_app, host="0.0.0.0", port=port)
