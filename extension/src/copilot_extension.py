@@ -168,19 +168,17 @@ def _open_auth_dialog(ctx, frame):
     smgr = ctx.ServiceManager
     dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
     dlg_model.Width = 220
-    dlg_model.Height = 145
+    dlg_model.Height = 125
     dlg_model.Title = "AI Copilot — Account Sign In / Register"
 
-    _add_ctrl(dlg_model, "FixedText", "lblInfo", 8, 8, 204, 14, {"Label": "Account required to use AI Copilot (2BigDev)."})
-    _add_ctrl(dlg_model, "FixedText", "lblApi", 8, 26, 54, 12, {"Label": "API URL:"})
-    _add_ctrl(dlg_model, "Edit", "edApi", 64, 24, 148, 14, {"Text": cfg["api_url"]})
-    _add_ctrl(dlg_model, "FixedText", "lblEmail", 8, 48, 54, 12, {"Label": "Email:"})
-    _add_ctrl(dlg_model, "Edit", "edEmail", 64, 46, 148, 14, {"Text": cfg["email"] or "editor@copilot.local"})
-    _add_ctrl(dlg_model, "FixedText", "lblPass", 8, 70, 54, 12, {"Label": "Password:"})
-    _add_ctrl(dlg_model, "Edit", "edPass", 64, 68, 148, 14, {"EchoChar": ord("*"), "Text": ""})
-    _add_ctrl(dlg_model, "FixedText", "lblErr", 8, 88, 204, 18, {"Label": "", "TextColor": 0xDC2626})
-    _add_ctrl(dlg_model, "Button", "btnReg", 8, 114, 96, 18, {"Label": "Create Account"})
-    _add_ctrl(dlg_model, "Button", "btnLogin", 116, 114, 96, 18, {"Label": "Sign In", "DefaultButton": True})
+    _add_ctrl(dlg_model, "FixedText", "lblInfo", 8, 8, 204, 14, {"Label": "Sign in or create an account to use AI Copilot."})
+    _add_ctrl(dlg_model, "FixedText", "lblEmail", 8, 28, 54, 12, {"Label": "Email:"})
+    _add_ctrl(dlg_model, "Edit", "edEmail", 64, 26, 148, 14, {"Text": cfg["email"] or "editor@copilot.local"})
+    _add_ctrl(dlg_model, "FixedText", "lblPass", 8, 50, 54, 12, {"Label": "Password:"})
+    _add_ctrl(dlg_model, "Edit", "edPass", 64, 48, 148, 14, {"EchoChar": ord("*"), "Text": ""})
+    _add_ctrl(dlg_model, "FixedText", "lblErr", 8, 68, 204, 18, {"Label": "", "TextColor": 0xDC2626})
+    _add_ctrl(dlg_model, "Button", "btnReg", 8, 94, 96, 18, {"Label": "Create Account"})
+    _add_ctrl(dlg_model, "Button", "btnLogin", 116, 94, 96, 18, {"Label": "Sign In", "DefaultButton": True})
 
     dlg = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
     dlg.setModel(dlg_model)
@@ -190,7 +188,7 @@ def _open_auth_dialog(ctx, frame):
     lbl_err = dlg.getControl("lblErr")
 
     def _submit(endpoint):
-        api = dlg.getControl("edApi").getText().strip().rstrip("/")
+        api = cfg["api_url"].rstrip("/")
         email = dlg.getControl("edEmail").getText().strip()
         pw = dlg.getControl("edPass").getText()
         if not email or not pw:
