@@ -17,7 +17,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
-RUN chmod +x start_hf.sh && mkdir -p /tmp/ollama_models /app/workspace
+RUN sed -i 's/\r$//' start_hf.sh && chmod +x start_hf.sh && mkdir -p /tmp/ollama_models /app/workspace
 
 EXPOSE 7860
 CMD ["./start_hf.sh"]
