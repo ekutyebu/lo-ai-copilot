@@ -1,0 +1,16 @@
+name: Feature Request
+description: Propose a new capability, AI model, or LibreOffice workflow
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+      description: What would you like the Copilot to do?
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security & Human-Approval Considerations
+      description: How does this preserve human approval and local-first privacy?

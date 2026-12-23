@@ -1,6 +1,9 @@
 # Open-Source LibreOffice AI Copilot & Document Automation API
 
-A local-first AI assistant, document automation REST API, and cross-platform LibreOffice `.oxt` extension (`Writer`, `Calc`, `Impress`) built around human-in-the-loop approval, immutable SHA-256 versioning, RBAC, offline workspace RAG, and local privacy.
+[![CI & Release OXT](https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/ekutyebu/lo-ai-copilot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+A local-first AI assistant, document automation REST API, and cross-platform LibreOffice `.oxt` extension (`Writer`, `Calc`, `Impress`) by **2BigDev**, built around human-in-the-loop approval, immutable SHA-256 versioning, RBAC, offline workspace RAG, and local privacy.
 
 ## Core Principles
 1. **Human Approval**: AI never edits files directly (`proposed -> approved -> applied` / `Grant Permission & Apply`).
@@ -47,4 +50,10 @@ A local-first AI assistant, document automation REST API, and cross-platform Lib
 - [docs/architecture.md](docs/architecture.md) — Architecture, Actor Matrix, ERD, and Sequence Diagrams
 - [docs/REPORT_AND_EVIDENCE.md](docs/REPORT_AND_EVIDENCE.md) — Technical Report, LIVE/MOCK Provider Evidence, and 5 Mandatory Demos
 - [docs/openapi.json](docs/openapi.json) — Exported OpenAPI 3.x Specification
-- [docs/STORE_PUBLISHING.md](docs/STORE_PUBLISHING.md) — Windows Setup & LibreOffice Extensions Store Publishing Guide
+- [docs/STORE_PUBLISHING.md](docs/STORE_PUBLISHING.md) — Setup & LibreOffice Extensions Store Publishing Guide
+- [CHANGELOG.md](CHANGELOG.md) — Version History
+- [CONTRIBUTING.md](CONTRIBUTING.md) — How to Contribute
+- [SECURITY.md](SECURITY.md) — Security Model & Vulnerability Reporting
+
+## Contributing
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and check open issues or submit a PR.

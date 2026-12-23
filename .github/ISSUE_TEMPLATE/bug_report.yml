@@ -1,0 +1,34 @@
+name: Bug Report
+description: Report a bug in the LibreOffice .oxt extension, FastAPI backend, or Web UI
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - LibreOffice .oxt Extension
+        - FastAPI Backend / API
+        - Web UI
+        - Database / Migrations
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating System & LibreOffice Version
+      placeholder: "e.g. Ubuntu 24.04 / LibreOffice 24.8"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true

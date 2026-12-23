@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
+
+## [Unreleased]
+- Open-source contributor setup (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, GitHub issue/PR templates).
+- Next-gen capability roadmap comparing Antigravity, Claude, and Gemini features.
+
+## [3.0.1] - 2026-12-23
+### Changed
+- Simplified LibreOffice extension Sign In / Create Account dialog by removing the `API URL` field (kept in Settings).
+- Published Release `3.0.1` to `extensions.libreoffice.org` (Extension ID 99932).
+
+## [3.0.0] - 2026-12-23
+### Added
+- Mandatory account authentication (`POST /api/v1/auth/register`, `GET /api/v1/auth/me`) with `plan_tier`, `monthly_quota`, and `requests_used` in PostgreSQL (`alembic/versions/dd45df2c3b8b_add_user_plan_and_quota.py`).
+- Max security hardening: strong password validation, login/chat rate limiting (`HTTP 429`), security response headers, dangerous Calc formula blocking, and zero plaintext password storage on disk.
+- Whole-LibreOffice app theme switching (`_apply_libreoffice_app_theme` via `ConfigurationProvider`: `SymbolStyle` + `CurrentColorScheme`).
+- Multi-model selector (`llama3.2:1b`, `llama3.2:3b`, `qwen2.5:3b`, `qwen2.5:7b`, `mistral`, `gemma2:2b`) and Writer/Calc/Impress worker support.
+
+## [2.7.2] - 2026-12-22
+### Added
+- Credited `2BigDev` as publisher, added project logo and LibreOffice Writer screenshot, and added standalone zero-DB Ollama/LanguageTool fallback in the `.oxt` extension.
+
+## [2.7.0 - 2.7.1] - 2026-12-22
+### Added
+- Auto-update feed (`extension/update.xml` + `<update-information>`) and GitHub Release CI workflow.
+- Security & Audit Log viewer (`GET /api/v1/copilot/audit`) and Calc/Impress Sidebar context registration.
+
+## [2.0.0 - 2.6.0] - 2026-12-22
+### Added
+- Docked LibreOffice Sidebar (`Sidebar.xcu`, `Factories.xcu`) with distinct user/AI message bubbles.
+- Antigravity-inspired obsidian Web UI (`frontend/index.html`), Theme Studio, Document Blueprint builder, and offline workspace RAG (`app/services/rag.py`).
+
+## [1.0.0] - 2026-12-22
+### Added
+- Initial FastAPI backend (`/api/v1`), 9-table PostgreSQL schema, JWT/RBAC, UNO/Ollama/LanguageTool adapters, Pytest suite, and initial `.oxt` extension.
