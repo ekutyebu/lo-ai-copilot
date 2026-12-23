@@ -1,4 +1,4 @@
-# LibreOffice AI Copilot — User Guide (`v3.7.0`)
+# LibreOffice AI Copilot — User Guide (`v3.11.0`)
 
 Welcome to **LibreOffice AI Copilot** by **2BigDev** — a local-first AI assistant, whole-app Theme Studio, and document automation suite for **Writer**, **Calc**, and **Impress**.
 
@@ -28,13 +28,20 @@ When you first send a prompt or open protected features, AI Copilot asks you to 
 ## 3. Using the `AI Copilot` Sidebar Tab
 Open the right **Sidebar** (`Ctrl+F5` if hidden) and click the **AI Copilot** icon:
 
-### Modes
-- **`auto`**: Automatically detects whether you want to chat, generate a document proposal, or change LibreOffice's theme.
-- **`edit_doc`**: Proposes a targeted edit to your open **Writer** paragraph, **Calc** cell/formula, or **Impress** slide.
-- **`app_theme`**: Proposes a whole-LibreOffice icon & color scheme change.
-- **`generate_doc`**: Builds a structured `DocumentPlan` (title, headings, paragraphs, bullet lists, tables).
-- **`create_theme`**: Generates a custom `#RRGGBB` palette + LibreOffice theme.
-- **`chat`**: General local AI Q&A and slash skills (`/help`, `/summarize`, `/table`, `/translate`, `/theme`).
+### Modes & Quick Actions (`Actions ▾` & `Model` Dropdowns)
+Use the **`Actions ▾`** dropdown right below the header:
+- **`✎ Proofread Selection`**: Runs 100% local LanguageTool grammar & spelling checks on your selected text.
+- **`✦ + Proposal`**: Pre-fills a 1-page project proposal with a budget table.
+- **`↻ Rewrite Selection`**: Rewrites your selected text with human-in-the-loop approval.
+- **`Mode: auto / edit_doc / generate_doc / create_theme / chat`**: Switch how Copilot interprets your prompt.
+
+Use the **`Model`** dropdown to switch local Ollama models anytime:
+- **`llama3.2:1b`** *(Default)* — Fastest on 8 GB RAM / CPU laptops.
+- **`qwen2.5:3b`** — Best speed-to-accuracy balance for JSON plans, tables, and themes.
+- **`qwen2.5:7b`** — Best overall quality for complex documents (16 GB+ RAM).
+- **`llama3.2:3b`** — Great everyday Writer prose & tone.
+- **`gemma2:2b`** — Very fast summarization & concise edits.
+- **`mistral`** — Strong long-form prose and multilingual support.
 
 ### Workflow & Controls
 1. Use **`+ New`** to start a fresh chat, or **`History ▾`** to load recent chats, switch **Project Workspaces**, or create a **`+ New Project...`**.
