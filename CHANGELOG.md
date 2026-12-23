@@ -3,6 +3,12 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
+
+## [3.6.0] - 2026-12-23
+### Added
+- **Copilot Theme Sidebar Tab (`CopilotThemeDeck` / `CopilotThemePanel`)**: Dedicated LibreOffice Sidebar tab & menu entry (`Copilot Theme Gallery`) listing all built-in default themes and user-generated themes, plus an in-tab AI theme generator.
+- **1-Click Unified Copilot + LibreOffice Theming (`_apply_unified_theme`)**: Selecting and applying any theme updates both LibreOffice's whole-app icon/color scheme and every active Copilot Sidebar panel simultaneously, persisting `active_theme` across restarts.
+- Expanded `/api/v1/copilot/themes/curated` with `Emerald Forest` and `Sunset Amber` default themes.
 - All planned roadmap phases (A-E) completed.
 
 ## [3.5.0] - 2026-12-23

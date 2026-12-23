@@ -255,6 +255,32 @@ def list_curated_themes():
             heading_font="Liberation Serif",
             body_font="Liberation Serif",
         ).model_dump(),
+        ThemeSpec(
+            name="Emerald Forest",
+            description="Deep forest dark theme with emerald green accents",
+            bg_primary="#07130F",
+            bg_surface="#0F241D",
+            border_color="#1D3B30",
+            text_primary="#ECFDF5",
+            text_muted="#6EE7B7",
+            primary_color="#10B981",
+            accent_color="#34D399",
+            symbol_style="breeze_dark",
+            color_scheme="LibreOffice Dark",
+        ).model_dump(),
+        ThemeSpec(
+            name="Sunset Amber",
+            description="Warm daylight studio theme with crisp amber & terracotta accents",
+            bg_primary="#FFFBEB",
+            bg_surface="#FFFFFF",
+            border_color="#FDE68A",
+            text_primary="#1C1917",
+            text_muted="#78716C",
+            primary_color="#D97706",
+            accent_color="#EA580C",
+            symbol_style="sukapura",
+            color_scheme="LibreOffice",
+        ).model_dump(),
     ]
 
 

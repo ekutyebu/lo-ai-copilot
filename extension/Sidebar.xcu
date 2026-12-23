@@ -26,6 +26,27 @@
           <value>900</value>
         </prop>
       </node>
+      <node oor:name="CopilotThemeDeck" oor:op="replace">
+        <prop oor:name="Title" oor:type="xs:string">
+          <value xml:lang="en">Copilot Theme</value>
+        </prop>
+        <prop oor:name="Id" oor:type="xs:string">
+          <value>CopilotThemeDeck</value>
+        </prop>
+        <prop oor:name="IconURL" oor:type="xs:string">
+          <value>vnd.sun.star.extension://org.group11.loaicopilot/icons/copilot_26.png</value>
+        </prop>
+        <prop oor:name="ContextList" oor:type="oor:string-list">
+          <value>
+            <it>Writer, any, visible</it>
+            <it>Calc, any, visible</it>
+            <it>Impress, any, visible</it>
+          </value>
+        </prop>
+        <prop oor:name="OrderIndex" oor:type="xs:int">
+          <value>905</value>
+        </prop>
+      </node>
     </node>
     <node oor:name="PanelList">
       <node oor:name="CopilotPanel" oor:op="replace">
@@ -50,6 +71,33 @@
         </prop>
         <prop oor:name="ImplementationURL" oor:type="xs:string">
           <value>private:resource/toolpanel/org.group11.loaicopilot.CopilotPanel</value>
+        </prop>
+        <prop oor:name="OrderIndex" oor:type="xs:int">
+          <value>100</value>
+        </prop>
+      </node>
+      <node oor:name="CopilotThemePanel" oor:op="replace">
+        <prop oor:name="Title" oor:type="xs:string">
+          <value xml:lang="en">Copilot Theme</value>
+        </prop>
+        <prop oor:name="TitleBarIsOptional" oor:type="xs:boolean">
+          <value>true</value>
+        </prop>
+        <prop oor:name="Id" oor:type="xs:string">
+          <value>CopilotThemePanel</value>
+        </prop>
+        <prop oor:name="DeckId" oor:type="xs:string">
+          <value>CopilotThemeDeck</value>
+        </prop>
+        <prop oor:name="ContextList" oor:type="oor:string-list">
+          <value>
+            <it>Writer, any, visible</it>
+            <it>Calc, any, visible</it>
+            <it>Impress, any, visible</it>
+          </value>
+        </prop>
+        <prop oor:name="ImplementationURL" oor:type="xs:string">
+          <value>private:resource/toolpanel/org.group11.loaicopilot.CopilotThemePanel</value>
         </prop>
         <prop oor:name="OrderIndex" oor:type="xs:int">
           <value>100</value>

@@ -14,7 +14,7 @@ import urllib.request
 import uno
 import unohelper
 from com.sun.star.awt import MessageBoxButtons as MSG_BUTTONS
-from com.sun.star.awt import XActionListener, XWindowListener
+from com.sun.star.awt import XActionListener, XItemListener, XWindowListener
 from com.sun.star.awt.MessageBoxType import INFOBOX, QUERYBOX, WARNINGBOX
 from com.sun.star.beans import PropertyValue
 from com.sun.star.frame import XDispatch, XDispatchProvider
@@ -25,8 +25,84 @@ from com.sun.star.ui.UIElementType import TOOLPANEL
 IMPLEMENTATION_NAME = "org.group11.loaicopilot.CopilotHandler"
 SERVICES = ("com.sun.star.frame.ProtocolHandler",)
 SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
+THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
+
+DEFAULT_THEMES = [
+    {
+        "name": "Obsidian Midnight",
+        "description": "Antigravity-inspired deep obsidian dark workspace with electric blue accents",
+        "bg_primary": "#0B0C0E",
+        "bg_surface": "#18191D",
+        "border_color": "#27282E",
+        "text_primary": "#ECEEF2",
+        "text_muted": "#8B8F99",
+        "primary_color": "#3B82F6",
+        "accent_color": "#22C55E",
+        "symbol_style": "colibre_dark",
+        "color_scheme": "LibreOffice Dark",
+        "source": "Default",
+    },
+    {
+        "name": "Nordic Slate",
+        "description": "Cool slate dark theme with crisp cyan highlights",
+        "bg_primary": "#111827",
+        "bg_surface": "#1F2937",
+        "border_color": "#374151",
+        "text_primary": "#F3F4F6",
+        "text_muted": "#9CA3AF",
+        "primary_color": "#06B6D4",
+        "accent_color": "#10B981",
+        "symbol_style": "breeze_dark",
+        "color_scheme": "LibreOffice Dark",
+        "source": "Default",
+    },
+    {
+        "name": "Academic Paper",
+        "description": "Clean warm paper light theme ideal for long-form Writer documents",
+        "bg_primary": "#FAF8F5",
+        "bg_surface": "#FFFFFF",
+        "border_color": "#E5E0D8",
+        "text_primary": "#1F2937",
+        "text_muted": "#6B7280",
+        "primary_color": "#1E3A8A",
+        "accent_color": "#0EA5E9",
+        "symbol_style": "colibre",
+        "color_scheme": "LibreOffice",
+        "source": "Default",
+    },
+    {
+        "name": "Emerald Forest",
+        "description": "Deep forest dark theme with emerald green accents",
+        "bg_primary": "#07130F",
+        "bg_surface": "#0F241D",
+        "border_color": "#1D3B30",
+        "text_primary": "#ECFDF5",
+        "text_muted": "#6EE7B7",
+        "primary_color": "#10B981",
+        "accent_color": "#34D399",
+        "symbol_style": "breeze_dark",
+        "color_scheme": "LibreOffice Dark",
+        "source": "Default",
+    },
+    {
+        "name": "Sunset Amber",
+        "description": "Warm daylight studio theme with crisp amber & terracotta accents",
+        "bg_primary": "#FFFBEB",
+        "bg_surface": "#FFFFFF",
+        "border_color": "#FDE68A",
+        "text_primary": "#1C1917",
+        "text_muted": "#78716C",
+        "primary_color": "#D97706",
+        "accent_color": "#EA580C",
+        "symbol_style": "sukapura",
+        "color_scheme": "LibreOffice",
+        "source": "Default",
+    },
+]
+
+_THEME_LISTENERS = []
 
 SUPPORTED_MODELS = (
     "llama3.2:1b",
@@ -48,6 +124,8 @@ DEFAULT_CONFIG = {
     "ollama_url": "http://localhost:11434",
     "ollama_model": "llama3.2:1b",
     "languagetool_url": "http://localhost:8081",
+    "active_theme": None,
+    "custom_themes": [],
 }
 
 
@@ -105,6 +183,17 @@ class _ClickListener(unohelper.Base, XActionListener):
         pass
 
 
+class _ItemListener(unohelper.Base, XItemListener):
+    def __init__(self, fn):
+        self.fn = fn
+
+    def itemStateChanged(self, ev):
+        self.fn()
+
+    def disposing(self, ev):
+        pass
+
+
 class _ResizeListener(unohelper.Base, XWindowListener):
     def __init__(self, fn):
         self.fn = fn
@@ -138,6 +227,16 @@ def _add_ctrl(dlg_model, ctrl_type, name, x, y, w, h, props):
     return m
 
 
+def _hex_to_int(hex_str, fallback=0x0B0C0E):
+    try:
+        s = str(hex_str or "").strip().lstrip("#")
+        if len(s) == 6:
+            return int(s, 16)
+    except Exception:
+        pass
+    return fallback
+
+
 def _apply_libreoffice_app_theme(ctx, spec):
     """Apply whole-LibreOffice icon theme & color scheme via ConfigurationProvider."""
     smgr = ctx.ServiceManager
@@ -160,6 +259,34 @@ def _apply_libreoffice_app_theme(ctx, spec):
         acc2 = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv2,))
         acc2.setPropertyValue("CurrentColorScheme", str(scheme))
         acc2.commitChanges()
+
+
+def _apply_unified_theme(ctx, spec):
+    """Apply theme to LibreOffice as a whole AND every active Copilot UI panel in 1 click."""
+    theme = dict(DEFAULT_THEMES[0])
+    theme.update({k: v for k, v in (spec or {}).items() if v is not None})
+    if not theme.get("symbol_style"):
+        theme["symbol_style"] = "colibre_dark" if "dark" in str(theme.get("color_scheme", "")).lower() else "colibre"
+    if not theme.get("color_scheme"):
+        bg_val = _hex_to_int(theme.get("bg_primary"), 0x0B0C0E)
+        r, g, b = (bg_val >> 16) & 0xFF, (bg_val >> 8) & 0xFF, bg_val & 0xFF
+        is_dark = (0.299 * r + 0.587 * g + 0.114 * b) < 128
+        theme["color_scheme"] = "LibreOffice Dark" if is_dark else "LibreOffice"
+
+    _apply_libreoffice_app_theme(ctx, theme)
+    cfg = _load_cfg()
+    cfg["active_theme"] = theme
+    _save_cfg(cfg)
+
+    alive = []
+    for cb in _THEME_LISTENERS:
+        try:
+            cb(theme)
+            alive.append(cb)
+        except Exception:
+            pass
+    _THEME_LISTENERS[:] = alive
+    return theme
 
 
 def _open_auth_dialog(ctx, frame):
@@ -273,6 +400,18 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
                     return
             except Exception as exc:
                 _msgbox(self.ctx, self.frame, "AI Copilot Sidebar", f"Open View -> Sidebar (Ctrl+F5) and click AI Copilot.\n({exc})", WARNINGBOX)
+                return
+        if url.Path == "themes":
+            try:
+                sb = self.frame.getController().getSidebar()
+                sb.setVisible(True)
+                sb.showDecks(True)
+                decks = sb.getDecks()
+                if decks.hasByName("CopilotThemeDeck"):
+                    decks.getByName("CopilotThemeDeck").activate(True)
+                    return
+            except Exception as exc:
+                _msgbox(self.ctx, self.frame, "Copilot Theme", f"Open View -> Sidebar (Ctrl+F5) and click Copilot Theme.\n({exc})", WARNINGBOX)
                 return
         if url.Path == "settings":
             self._open_settings_dialog()
@@ -451,6 +590,9 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
         self._bubbles = []
         self._bubble_idx = 0
+        self._active_theme = dict(DEFAULT_THEMES[0])
+        if isinstance(cfg.get("active_theme"), dict):
+            self._active_theme.update(cfg["active_theme"])
 
         def _layout_bubbles():
             cur_ps = cont.getPosSize()
@@ -488,8 +630,9 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             b_model.MultiLine = True
             b_model.ReadOnly = True
             b_model.Border = 1
-            b_model.BackgroundColor = 0x172554 if is_user else 0x18191D
-            b_model.TextColor = 0xEFF6FF if is_user else 0xECEEF2
+            t = self._active_theme
+            b_model.BackgroundColor = _hex_to_int(t.get("primary_color"), 0x172554) if is_user else _hex_to_int(t.get("bg_surface"), 0x18191D)
+            b_model.TextColor = 0xFFFFFF if is_user else _hex_to_int(t.get("text_primary"), 0xECEEF2)
             b_model.Text = text
             b_ctrl.setModel(b_model)
             self._bubble_idx += 1
@@ -514,6 +657,42 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             _layout_bubbles()
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
+
+        def _apply_panel_theme(t):
+            self._active_theme = dict(t)
+            bg_pri = _hex_to_int(t.get("bg_primary"), 0x0B0C0E)
+            bg_surf = _hex_to_int(t.get("bg_surface"), 0x18191D)
+            border_c = _hex_to_int(t.get("border_color"), 0x27282E)
+            txt_pri = _hex_to_int(t.get("text_primary"), 0xECEEF2)
+            pri_c = _hex_to_int(t.get("primary_color"), 0x3B82F6)
+            acc_c = _hex_to_int(t.get("accent_color"), 0x22C55E)
+
+            cont_model.BackgroundColor = bg_pri
+            lbl_status.getModel().TextColor = txt_pri
+            cmb_mode.getModel().BackgroundColor = bg_surf
+            cmb_mode.getModel().TextColor = txt_pri
+            btn_hist.getModel().BackgroundColor = border_c
+            btn_hist.getModel().TextColor = txt_pri
+            btn_cfg.getModel().BackgroundColor = border_c
+            btn_cfg.getModel().TextColor = txt_pri
+            for chip in (btn_doc, btn_theme, btn_proof):
+                chip.getModel().BackgroundColor = bg_surf
+                chip.getModel().TextColor = pri_c
+            btn_approve.getModel().BackgroundColor = acc_c
+            btn_approve.getModel().TextColor = 0xFFFFFF
+            btn_reject.getModel().BackgroundColor = border_c
+            btn_reject.getModel().TextColor = txt_pri
+            txt_in.getModel().BackgroundColor = bg_surf
+            txt_in.getModel().TextColor = txt_pri
+            btn_send.getModel().BackgroundColor = pri_c
+            btn_send.getModel().TextColor = 0xFFFFFF
+            for b_ctrl, is_user, _, _ in self._bubbles:
+                bm = b_ctrl.getModel()
+                bm.BackgroundColor = pri_c if is_user else bg_surf
+                bm.TextColor = 0xFFFFFF if is_user else txt_pri
+
+        _THEME_LISTENERS.append(_apply_panel_theme)
+        _apply_panel_theme(self._active_theme)
 
         def set_pending(plan=None, theme=None, edit_plan=None, app_theme=None):
             self._last_plan = plan
@@ -697,8 +876,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 tok = _ensure_token(ctx, frame)
                 base = c["api_url"].rstrip("/")
                 if self._last_app_theme:
-                    _apply_libreoffice_app_theme(ctx, self._last_app_theme)
-                    _add_bubble("assistant", f"✓ Updated LibreOffice theme: {self._last_app_theme['symbol_style']} / {self._last_app_theme['color_scheme']}")
+                    _apply_unified_theme(ctx, self._last_app_theme)
+                    _add_bubble("assistant", f"✓ Applied 1-click theme to Copilot & LibreOffice: {self._last_app_theme['symbol_style']} / {self._last_app_theme['color_scheme']}")
                     set_pending()
                 elif self._last_edit_plan:
                     _apply_edit_to_active_doc(self._last_edit_plan)
@@ -713,13 +892,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
                     t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
-                    _apply_libreoffice_app_theme(ctx, self._last_theme)
-                    try:
-                        bg = int(str(self._last_theme.get("bg_primary", "#0B0C0E")).lstrip("#"), 16)
-                        cont_model.BackgroundColor = bg
-                    except Exception:
-                        pass
-                    _add_bubble("assistant", f"✓ Applied Theme Studio '{t_res['name']}' to LibreOffice & Sidebar")
+                    _apply_unified_theme(ctx, self._last_theme)
+                    _add_bubble("assistant", f"✓ Applied Theme Studio '{t_res['name']}' to Copilot & LibreOffice in 1 click!")
                     set_pending()
             except Exception as exc:
                 _add_bubble("assistant", f"⚠ APPROVE ERROR: {exc}")
@@ -816,6 +990,280 @@ class CopilotSidebarFactory(unohelper.Base, XServiceInfo, XUIElementFactory):
         return CopilotSidebarPanel(self.ctx, frame, parent_win, resource_url)
 
 
+class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
+    """Dedicated 'Copilot Theme' Sidebar tab for 1-click unified Copilot + LibreOffice theming."""
+
+    def __init__(self, ctx, frame, parent_win, resource_url):
+        self.ctx = ctx
+        self.frame = frame
+        self.ResourceURL = resource_url
+        self.Frame = frame
+        self.Type = TOOLPANEL
+        self._themes = []
+
+        smgr = ctx.ServiceManager
+        toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
+        cont = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainer", ctx)
+        cont_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlContainerModel", ctx)
+        cont_model.BackgroundColor = 0x0B0C0E
+        cont.setModel(cont_model)
+        cont.createPeer(toolkit, parent_win)
+        ps = parent_win.getPosSize()
+        w = max(260, ps.Width or 320)
+        h = max(460, ps.Height or 540)
+        cont.setPosSize(0, 0, w, h, 15)
+        cont.setVisible(True)
+        self.window = cont
+
+        def make_ctrl(kind, name, x, y, cw, ch, props):
+            c = smgr.createInstanceWithContext(f"com.sun.star.awt.UnoControl{kind}", ctx)
+            m = smgr.createInstanceWithContext(f"com.sun.star.awt.UnoControl{kind}Model", ctx)
+            for k, v in props.items():
+                setattr(m, k, v)
+            c.setModel(m)
+            cont.addControl(name, c)
+            c.setPosSize(x, y, cw, ch, 15)
+            return c
+
+        lbl_title = make_ctrl("FixedText", "lblTitle", 8, 8, w - 16, 18, {"Label": "✦ Copilot Theme Studio (1-Click Sync)", "TextColor": 0xECEEF2})
+        lbl_sub = make_ctrl("FixedText", "lblSub", 8, 28, w - 16, 16, {"Label": "Default & User-Generated Themes", "TextColor": 0x8B8F99})
+        lst_themes = make_ctrl("ListBox", "lstThemes", 8, 48, w - 16, 150, {"Dropdown": False, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2})
+        txt_preview = make_ctrl("Edit", "txtPreview", 8, 206, w - 16, 86, {"MultiLine": True, "ReadOnly": True, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": "Select a theme to preview..."})
+        btn_apply = make_ctrl("Button", "btnApply", 8, 298, w - 16, 30, {"Label": "✦ Apply to Copilot + LibreOffice (1 Click)", "BackgroundColor": 0x22C55E, "TextColor": 0xFFFFFF})
+        btn_refresh = make_ctrl("Button", "btnRefresh", 8, 334, w - 16, 24, {"Label": "↻ Refresh Default & User Themes", "BackgroundColor": 0x27282E, "TextColor": 0xECEEF2})
+
+        lbl_gen = make_ctrl("FixedText", "lblGen", 8, 368, w - 16, 16, {"Label": "Generate New Theme with AI:", "TextColor": 0xECEEF2})
+        txt_prompt = make_ctrl("Edit", "txtPrompt", 8, 388, w - 16, 44, {"MultiLine": True, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
+        btn_gen = make_ctrl("Button", "btnGen", 8, 438, w - 16, 28, {"Label": "✨ Generate, Save & Select Theme", "BackgroundColor": 0x3B82F6, "TextColor": 0xFFFFFF})
+        lbl_status = make_ctrl("FixedText", "lblThemeStatus", 8, 472, w - 16, 32, {"Label": "Ready.", "MultiLine": True, "TextColor": 0x8B8F99})
+
+        def _apply_theme_panel_colors(t):
+            bg_pri = _hex_to_int(t.get("bg_primary"), 0x0B0C0E)
+            bg_surf = _hex_to_int(t.get("bg_surface"), 0x18191D)
+            border_c = _hex_to_int(t.get("border_color"), 0x27282E)
+            txt_pri = _hex_to_int(t.get("text_primary"), 0xECEEF2)
+            txt_mut = _hex_to_int(t.get("text_muted"), 0x8B8F99)
+            pri_c = _hex_to_int(t.get("primary_color"), 0x3B82F6)
+            acc_c = _hex_to_int(t.get("accent_color"), 0x22C55E)
+
+            cont_model.BackgroundColor = bg_pri
+            for lbl in (lbl_title, lbl_gen):
+                lbl.getModel().TextColor = txt_pri
+            for lbl in (lbl_sub, lbl_status):
+                lbl.getModel().TextColor = txt_mut
+            for ctrl in (lst_themes, txt_preview, txt_prompt):
+                ctrl.getModel().BackgroundColor = bg_surf
+                ctrl.getModel().TextColor = txt_pri
+            btn_apply.getModel().BackgroundColor = acc_c
+            btn_apply.getModel().TextColor = 0xFFFFFF
+            btn_refresh.getModel().BackgroundColor = border_c
+            btn_refresh.getModel().TextColor = txt_pri
+            btn_gen.getModel().BackgroundColor = pri_c
+            btn_gen.getModel().TextColor = 0xFFFFFF
+
+        _THEME_LISTENERS.append(_apply_theme_panel_colors)
+        cfg0 = _load_cfg()
+        if isinstance(cfg0.get("active_theme"), dict):
+            _apply_theme_panel_colors(cfg0["active_theme"])
+        else:
+            _apply_theme_panel_colors(DEFAULT_THEMES[0])
+
+        def _update_preview():
+            idx = lst_themes.getSelectedItemPos()
+            if idx < 0 or idx >= len(self._themes):
+                return
+            t = self._themes[idx]
+            txt_preview.setText(
+                f"{t.get('name')} [{t.get('source', 'Default')}]\n"
+                f"{t.get('description', '')}\n"
+                f"Icons: {t.get('symbol_style', 'colibre')} | LO: {t.get('color_scheme', 'LibreOffice')}\n"
+                f"Palette: {t.get('bg_primary')} / {t.get('primary_color')} / {t.get('accent_color')}"
+            )
+
+        def _load_themes(select_name=None):
+            c = _load_cfg()
+            base = c["api_url"].rstrip("/")
+            tok = c.get("jwt_token")
+            collected = []
+            seen = set()
+
+            try:
+                curated = _http_json(f"{base}/api/v1/copilot/themes/curated", method="GET")
+                for item in curated:
+                    item["source"] = "Default"
+                    collected.append(item)
+                    seen.add(item.get("name"))
+            except Exception:
+                for item in DEFAULT_THEMES:
+                    collected.append(dict(item))
+                    seen.add(item.get("name"))
+
+            if tok:
+                try:
+                    user_themes = _http_json(f"{base}/api/v1/copilot/themes", method="GET", token=tok)
+                    for ut in user_themes:
+                        spec = dict(ut.get("spec_json") or {})
+                        spec["name"] = ut.get("name", spec.get("name", "Custom"))
+                        spec["description"] = ut.get("description", spec.get("description", ""))
+                        spec["source"] = "User"
+                        collected.append(spec)
+                        seen.add(spec["name"])
+                except Exception:
+                    pass
+
+            for ct in c.get("custom_themes") or []:
+                if ct.get("name") not in seen:
+                    item = dict(ct)
+                    item["source"] = "Local"
+                    collected.append(item)
+                    seen.add(item.get("name"))
+
+            self._themes = collected
+            labels = tuple(f"[{t.get('source', 'Default')}] {t.get('name', 'Theme')}" for t in collected)
+            lst_themes.getModel().StringItemList = labels
+            if collected:
+                sel_i = 0
+                if select_name:
+                    for i, t in enumerate(collected):
+                        if t.get("name") == select_name:
+                            sel_i = i
+                            break
+                lst_themes.selectItemPos(sel_i, True)
+                _update_preview()
+
+        class _SelectListener(unohelper.Base):
+            pass
+
+        def _on_apply_clicked():
+            idx = lst_themes.getSelectedItemPos()
+            if idx < 0 or idx >= len(self._themes):
+                lbl_status.setText("⚠ Select a theme first.")
+                return
+            t = self._themes[idx]
+            try:
+                _apply_unified_theme(ctx, t)
+                _update_preview()
+                lbl_status.setText(f"✓ Applied '{t.get('name')}' to Copilot + LibreOffice!")
+            except Exception as exc:
+                lbl_status.setText(f"⚠ Apply failed: {exc}")
+
+        def _on_generate_clicked():
+            prompt = txt_prompt.getText().strip()
+            if not prompt:
+                lbl_status.setText("⚠ Enter a theme idea (e.g. 'Midnight neon purple').")
+                return
+            c = _load_cfg()
+            tok = c.get("jwt_token")
+            base = c["api_url"].rstrip("/")
+            lbl_status.setText("⏳ Generating theme...")
+            try:
+                theme_spec = None
+                if tok:
+                    res = _http_json(f"{base}/api/v1/copilot/chat", {"message": prompt, "mode": "create_theme"}, method="POST", token=tok)
+                    theme_spec = (res.get("payload_json") or {}).get("theme")
+                    if theme_spec:
+                        _http_json(f"{base}/api/v1/copilot/themes/save", theme_spec, method="POST", token=tok)
+                if not theme_spec:
+                    ol_res = _http_json(
+                        f"{c['ollama_url'].rstrip('/')}/api/chat",
+                        {
+                            "model": c["ollama_model"],
+                            "stream": False,
+                            "format": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {"type": "string"},
+                                    "description": {"type": "string"},
+                                    "bg_primary": {"type": "string"},
+                                    "bg_surface": {"type": "string"},
+                                    "border_color": {"type": "string"},
+                                    "text_primary": {"type": "string"},
+                                    "text_muted": {"type": "string"},
+                                    "primary_color": {"type": "string"},
+                                    "accent_color": {"type": "string"},
+                                    "symbol_style": {"type": "string", "enum": ["colibre", "colibre_dark", "breeze", "breeze_dark", "sifr_dark", "sukapura"]},
+                                    "color_scheme": {"type": "string", "enum": ["LibreOffice", "LibreOffice Dark"]},
+                                },
+                                "required": ["name", "bg_primary", "bg_surface", "text_primary", "primary_color", "accent_color", "symbol_style", "color_scheme"],
+                            },
+                            "messages": [
+                                {"role": "system", "content": "Generate a cohesive #RRGGBB UI theme JSON for LibreOffice & AI Copilot."},
+                                {"role": "user", "content": prompt},
+                            ],
+                        },
+                        method="POST",
+                    )
+                    theme_spec = json.loads(ol_res["message"]["content"])
+                    customs = list(c.get("custom_themes") or [])
+                    customs.append(theme_spec)
+                    c["custom_themes"] = customs
+                    _save_cfg(c)
+
+                txt_prompt.setText("")
+                _load_themes(select_name=theme_spec.get("name"))
+                _apply_unified_theme(ctx, theme_spec)
+                lbl_status.setText(f"✓ Generated & applied '{theme_spec.get('name')}'!")
+            except Exception as exc:
+                lbl_status.setText(f"⚠ Generate error: {str(exc)[:80]}")
+
+        def on_resize(nw, nh):
+            nw, nh = max(250, nw), max(460, nh)
+            cont.setPosSize(0, 0, nw, nh, 15)
+            for ctrl, y, ch in (
+                (lbl_title, 8, 18), (lbl_sub, 28, 16), (lst_themes, 48, 150),
+                (txt_preview, 206, 86), (btn_apply, 298, 30), (btn_refresh, 334, 24),
+                (lbl_gen, 368, 16), (txt_prompt, 388, 44), (btn_gen, 438, 28), (lbl_status, 472, 36),
+            ):
+                ctrl.setPosSize(8, y, nw - 16, ch, 15)
+
+        parent_win.addWindowListener(_ResizeListener(on_resize))
+        lst_themes.addItemListener(_ItemListener(_update_preview))
+        btn_apply.addActionListener(_ClickListener(_on_apply_clicked))
+        btn_refresh.addActionListener(_ClickListener(lambda: _load_themes()))
+        btn_gen.addActionListener(_ClickListener(_on_generate_clicked))
+        _load_themes()
+
+    def getRealInterface(self):
+        return self
+
+    @property
+    def Window(self):
+        return self.window
+
+    def createAccessible(self, parent):
+        return parent
+
+    def getHeightForWidth(self, width):
+        return LayoutSize(480, 560, 520)
+
+    def getMinimalWidth(self):
+        return 250
+
+
+class CopilotThemeSidebarFactory(unohelper.Base, XServiceInfo, XUIElementFactory):
+    def __init__(self, ctx):
+        self.ctx = ctx
+
+    def getImplementationName(self):
+        return THEME_SIDEBAR_FACTORY_NAME
+
+    def supportsService(self, name):
+        return name in SIDEBAR_FACTORY_SERVICES
+
+    def getSupportedServiceNames(self):
+        return SIDEBAR_FACTORY_SERVICES
+
+    def createUIElement(self, resource_url, args):
+        frame, parent_win = None, None
+        for prop in args:
+            if prop.Name == "Frame":
+                frame = prop.Value
+            elif prop.Name == "ParentWindow":
+                parent_win = prop.Value
+        return CopilotThemePanel(self.ctx, frame, parent_win, resource_url)
+
+
 g_ImplementationHelper = unohelper.ImplementationHelper()
 g_ImplementationHelper.addImplementation(CopilotHandler, IMPLEMENTATION_NAME, SERVICES)
 g_ImplementationHelper.addImplementation(CopilotSidebarFactory, SIDEBAR_FACTORY_NAME, SIDEBAR_FACTORY_SERVICES)
+g_ImplementationHelper.addImplementation(CopilotThemeSidebarFactory, THEME_SIDEBAR_FACTORY_NAME, SIDEBAR_FACTORY_SERVICES)

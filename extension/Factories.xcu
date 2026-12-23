@@ -19,6 +19,20 @@
           <value>org.group11.loaicopilot.SidebarFactory</value>
         </prop>
       </node>
+      <node oor:name="org.group11.loaicopilot.ThemeSidebarFactory" oor:op="replace">
+        <prop oor:name="Type" oor:type="xs:string">
+          <value>toolpanel</value>
+        </prop>
+        <prop oor:name="Name" oor:type="xs:string">
+          <value>org.group11.loaicopilot.CopilotThemePanel</value>
+        </prop>
+        <prop oor:name="Module" oor:type="xs:string">
+          <value></value>
+        </prop>
+        <prop oor:name="FactoryImplementation" oor:type="xs:string">
+          <value>org.group11.loaicopilot.ThemeSidebarFactory</value>
+        </prop>
+      </node>
     </node>
   </node>
 </oor:component-data>
