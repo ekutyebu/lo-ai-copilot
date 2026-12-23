@@ -3,6 +3,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    password: str = Field(min_length=10, max_length=128)
+
+
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=1)
@@ -13,6 +18,9 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     role: str
     user_id: str
+    plan_tier: str = "free"
+    monthly_quota: int = 50
+    requests_used: int = 0
 
 
 class DocumentVersionOut(BaseModel):

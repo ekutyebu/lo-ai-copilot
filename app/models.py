@@ -27,6 +27,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="editor")  # admin/editor/reviewer/reader
+    plan_tier: Mapped[str] = mapped_column(String(32), nullable=False, default="free")  # free / pro / team
+    monthly_quota: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    requests_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     documents: Mapped[list["Document"]] = relationship("Document", back_populates="owner")

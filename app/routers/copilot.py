@@ -17,7 +17,15 @@ from app.schemas import (
     ThemePresetOut,
     ThemeSpec,
 )
-from app.security import check_malicious_prompt, get_current_user, get_owned_document, require_role
+from app.security import (
+    check_and_consume_quota,
+    check_malicious_prompt,
+    enforce_rate_limit,
+    get_current_user,
+    get_owned_document,
+    require_role,
+    validate_safe_uno_value,
+)
 from app.services.audit import log_audit
 from app.services.rag import retrieve_relevant_snippets
 from app.services.storage import safe_path, sha256_of
@@ -176,7 +184,9 @@ async def copilot_chat(
     current_user: User = Depends(require_role("admin", "editor", "reviewer")),
     db: Session = Depends(get_db),
 ):
+    enforce_rate_limit(f"chat:{current_user.id}", max_requests=30, window_sec=60)
     check_malicious_prompt(payload.message, current_user.id, payload.document_id, db)
+    check_and_consume_quota(current_user, db)
 
     intent = payload.mode
     if intent == "auto":
@@ -307,6 +317,8 @@ def execute_approved_edit_plan(
     current_user: User = Depends(require_role("admin", "editor")),
     db: Session = Depends(get_db),
 ):
+    validate_safe_uno_value(plan.new_text)
+    validate_safe_uno_value(plan.replace_text)
     doc = get_owned_document(doc_id, current_user, db)
     cur_ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
     if not cur_ver:

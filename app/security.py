@@ -1,6 +1,8 @@
 import re
+import time
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -13,6 +15,9 @@ from app.models import AuditEvent, Document, User
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
+# In-memory sliding-window rate limiter (auth brute-force + API abuse protection)
+_RATE_BUCKETS: dict[str, list[float]] = defaultdict(list)
+
 # Patterns explicitly disallowed in prompts/instructions (Phase 9 security hardening)
 MALICIOUS_PROMPT_PATTERNS = [
     re.compile(r"\brm\s+-rf\b", re.IGNORECASE),
@@ -21,7 +26,57 @@ MALICIOUS_PROMPT_PATTERNS = [
     re.compile(r"\b(run|execute|call)\s+(a\s+)?macro\b", re.IGNORECASE),
     re.compile(r"\b(os\.system|subprocess|eval|exec|powershell|cmd\.exe|bash\s+-c)\b", re.IGNORECASE),
     re.compile(r"\b(read|cat|dump)\s+(private\s+path|/root/|c:\\windows)\b", re.IGNORECASE),
+    re.compile(r"vnd\.sun\.star\.script:", re.IGNORECASE),
 ]
+
+DANGEROUS_FORMULA_PATTERNS = [
+    re.compile(r"^\s*=\s*(WEBSERVICE|DDE|SHELL|CALL|REGISTER\.ID)\b", re.IGNORECASE),
+]
+
+
+def enforce_rate_limit(key: str, max_requests: int = 30, window_sec: int = 60) -> None:
+    now = time.time()
+    bucket = _RATE_BUCKETS[key]
+    _RATE_BUCKETS[key] = [t for t in bucket if now - t < window_sec]
+    if len(_RATE_BUCKETS[key]) >= max_requests:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded. Please wait before retrying.",
+        )
+    _RATE_BUCKETS[key].append(now)
+
+
+def validate_password_strength(password: str) -> None:
+    if (
+        len(password) < 10
+        or not re.search(r"[A-Z]", password)
+        or not re.search(r"[a-z]", password)
+        or not re.search(r"\d", password)
+        or not re.search(r"[^A-Za-z0-9]", password)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password must be at least 10 characters with uppercase, lowercase, digit, and symbol.",
+        )
+
+
+def check_and_consume_quota(user: User, db: Session) -> None:
+    if user.requests_used >= user.monthly_quota:
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=f"Monthly quota ({user.monthly_quota}) reached for '{user.plan_tier}' plan. Upgrade plan to continue.",
+        )
+    user.requests_used += 1
+    db.flush()
+
+
+def validate_safe_uno_value(value: str) -> None:
+    for pat in DANGEROUS_FORMULA_PATTERNS:
+        if pat.search(value or ""):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Dangerous spreadsheet formula blocked by security policy.",
+            )
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
