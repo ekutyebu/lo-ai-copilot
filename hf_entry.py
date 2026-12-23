@@ -97,5 +97,12 @@ if __name__ == "__main__":
         def _health():
             return {"status": "ok"}
 
+        # Keep Gradio catch-all routes at the end so /health and /api/v1/* match first
+        routes = fastapi_app.router.routes
+        catch_alls = [r for r in routes if "path:path" in str(getattr(r, "path", ""))]
+        for r in catch_alls:
+            routes.remove(r)
+            routes.append(r)
+
     while True:
         time.sleep(60)
