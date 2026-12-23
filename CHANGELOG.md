@@ -3,12 +3,17 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
-- Fixed `.github/workflows/ci.yml`: moved `permissions: contents: write` to job level and switched to `python -m pytest -v --tb=short` so `app` package resolves cleanly on Linux runners.
-- Open-source contributor setup (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, GitHub issue/PR templates).
 - Next-gen capability roadmap comparing Antigravity, Claude, and Gemini features.
+
+## [3.0.2] - 2026-12-23
+### Added
+- Antigravity-style **Theme Studio**: expanded `ThemeSpec` with full semantic palette tokens (`bg_primary`, `bg_surface`, `border_color`, `text_primary`, `text_muted`, `symbol_style`, `color_scheme`) and `GET /api/v1/copilot/themes/curated` (*Obsidian Midnight*, *Nordic Slate*, *Academic Paper*).
+- Live 1-click theme preview in Web UI (`applyWebTheme`) and unified whole-LibreOffice + Sidebar theme application in `.oxt` `v3.0.2`.
 
 ## [3.0.1] - 2026-12-23
 ### Changed
+- Fixed `.github/workflows/ci.yml`: moved `permissions: contents: write` to job level and switched to `python -m pytest -v --tb=short` so `app` package resolves cleanly on Linux runners.
+- Open-source contributor setup (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, GitHub issue/PR templates).
 - Simplified LibreOffice extension Sign In / Create Account dialog by removing the `API URL` field (kept in Settings).
 - Published Release `3.0.1` to `extensions.libreoffice.org` (Extension ID 99932).
 
