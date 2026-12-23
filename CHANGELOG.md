@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.6.5] - 2026-12-23
+### Changed
+- Positioned **`✎ Edit`** and **`↻ Retry`** buttons directly underneath the latest user request bubble inside the chat stream, and restored the full **`✓ Grant Permission & Apply`** + **`Dismiss`** action bar.
+
 ## [3.6.4] - 2026-12-23
 ### Added
 - Added **`✎ Edit`** (`on_edit`) and **`↻ Retry`** (`on_retry`) buttons in the AI Copilot Sidebar so users can edit or re-run their last prompt in 1 click.
