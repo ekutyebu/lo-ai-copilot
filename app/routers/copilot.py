@@ -252,7 +252,7 @@ def list_curated_themes():
             text_muted="#AEA79F",
             primary_color="#E95420",
             accent_color="#77216F",
-            symbol_style="breeze_dark",
+            symbol_style="colibre_dark",
             color_scheme="LibreOffice Dark",
             ui_mode="standard",
         ).model_dump(),

@@ -32,7 +32,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.9.0"
+EXTENSION_VERSION = "3.9.1"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.9.0 (by 2BigDev)\n"
@@ -88,7 +88,7 @@ DEFAULT_THEMES = [
         "text_muted": "#AEA79F",
         "primary_color": "#E95420",
         "accent_color": "#77216F",
-        "symbol_style": "breeze_dark",
+        "symbol_style": "colibre_dark",
         "color_scheme": "LibreOffice Dark",
         "ui_mode": "standard",
         "source": "Default",
@@ -401,6 +401,7 @@ def _apply_libreoffice_app_theme(ctx, spec):
         pv_app.Name = "nodepath"
         pv_app.Value = "/org.openoffice.Office.Common/Appearance"
         acc_app = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv_app,))
+        acc_app.setPropertyValue("LibreOfficeTheme", 1)
         acc_app.setPropertyValue("ApplicationAppearance", 2 if is_dark else 1)
         acc_app.setPropertyValue("UseOnlyWhiteDocBackground", not is_dark and bg_surf == 0xFFFFFF)
         acc_app.commitChanges()
@@ -417,7 +418,20 @@ def _apply_libreoffice_app_theme(ctx, spec):
         schemes = acc2.getByName("ColorSchemes")
         if schemes.hasByName(target_scheme):
             sc = schemes.getByName(target_scheme)
-            for node_name, col_val in (("AppBackground", bg_pri), ("DocColor", bg_surf), ("FontColor", txt_pri)):
+            for node_name, col_val in (
+                ("AppBackground", bg_pri),
+                ("DocColor", bg_surf),
+                ("FontColor", txt_pri),
+                ("WindowColor", bg_pri),
+                ("WindowTextColor", txt_pri),
+                ("BaseColor", bg_surf),
+                ("ButtonColor", bg_surf),
+                ("ButtonTextColor", txt_pri),
+                ("MenuBarColor", bg_pri),
+                ("MenuBarTextColor", txt_pri),
+                ("MenuColor", bg_surf),
+                ("MenuTextColor", txt_pri),
+            ):
                 if sc.hasByName(node_name):
                     sc.getByName(node_name).setPropertyValue("Color", int(col_val))
         acc2.commitChanges()
@@ -457,7 +471,7 @@ def _reset_libreoffice_default(ctx):
     cfg_prov = smgr.createInstanceWithContext("com.sun.star.configuration.ConfigurationProvider", ctx)
     for nodepath, props in (
         ("/org.openoffice.Office.Common/Misc", {"SymbolStyle": "colibre"}),
-        ("/org.openoffice.Office.Common/Appearance", {"ApplicationAppearance": 0, "UseOnlyWhiteDocBackground": True}),
+        ("/org.openoffice.Office.Common/Appearance", {"LibreOfficeTheme": 0, "ApplicationAppearance": 0, "UseOnlyWhiteDocBackground": True}),
         ("/org.openoffice.Office.UI/ColorScheme", {"CurrentColorScheme": "LibreOffice"}),
     ):
         try:

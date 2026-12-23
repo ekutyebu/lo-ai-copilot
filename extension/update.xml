@@ -2,7 +2,7 @@
 <description xmlns="http://openoffice.org/extensions/update/2006"
              xmlns:xlink="http://www.w3.org/1999/xlink">
   <identifier value="org.group11.loaicopilot" />
-  <version value="3.9.0" />
+  <version value="3.9.1" />
   <update-download>
     <src xlink:href="https://github.com/ekutyebu/lo-ai-copilot/releases/latest/download/lo-ai-copilot.oxt" />
   </update-download>

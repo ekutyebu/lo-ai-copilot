@@ -4,6 +4,11 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.9.1] - 2026-12-23
+### Fixed
+- Fixed **Ubuntu Yaru Dark** toolbar icon visibility by switching `symbol_style` from `breeze_dark` to high-contrast `colibre_dark`.
+- Enabled `LibreOfficeTheme = 1` and extended `ColorSchemes` chrome tokens (`WindowColor`, `MenuBarColor`, `MenuColor`, `ButtonColor`, etc.) for LibreOffice 26.8 dark/light toolbar theming.
+
 ## [3.9.0] - 2026-12-23
 ### Added & Changed
 - **Curated OS & Office Themes Only**: Removed legacy presets and kept **Copilot Midnight/Daylight** (auto-matched to OS Light/Dark), **Ubuntu Yaru (Dark/Light)**, **macOS Sonoma (Dark/Light)**, and **Microsoft Office 365 (Dark/Light)**.
