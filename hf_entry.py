@@ -36,12 +36,19 @@ def ollama_chat(model: str, system_prompt: str, user_prompt: str, format_json: s
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=110) as resp:
-        res = _json.loads(resp.read().decode("utf-8"))
-        return res["message"]["content"]
+    try:
+        with urllib.request.urlopen(req, timeout=110) as resp:
+            res = _json.loads(resp.read().decode("utf-8"))
+            return res["message"]["content"]
+    except Exception as exc:
+        raise gr.Error(f"Ollama ({_BOOT_STATUS}): {exc}")
+
+
+_BOOT_STATUS = "initializing"
 
 
 def _ensure_ollama() -> str:
+    global _BOOT_STATUS
     existing = shutil.which("ollama")
     if existing:
         return existing
@@ -50,11 +57,23 @@ def _ensure_ollama() -> str:
     if exe.exists():
         return str(exe)
     bin_dir.mkdir(parents=True, exist_ok=True)
-    print("Installing Ollama Linux binary...")
-    subprocess.run(
-        ["bash", "-lc", f"curl -fsSL https://ollama.com/install.sh | OLLAMA_INSTALL_DIR={bin_dir} sh"],
-        check=False,
+    _BOOT_STATUS = "downloading ollama-linux-amd64.tar.zst"
+    zst_path = pathlib.Path("/tmp/ollama.tar.zst")
+    urllib.request.urlretrieve(
+        "https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tar.zst",
+        str(zst_path),
     )
+    _BOOT_STATUS = "extracting ollama-linux-amd64.tar.zst"
+    import io
+    import tarfile
+    import zstandard as zstd  # type: ignore
+
+    with open(zst_path, "rb") as fh:
+        dctx = zstd.ZstdDecompressor()
+        with dctx.stream_reader(fh) as reader:
+            data = reader.read()
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tf:
+        tf.extractall(str(bin_dir))
     if exe.exists():
         os.chmod(exe, 0o755)
         return str(exe)
@@ -62,16 +81,18 @@ def _ensure_ollama() -> str:
     if alt.exists():
         os.chmod(alt, 0o755)
         return str(alt)
-    raise RuntimeError("Ollama binary install failed")
+    raise RuntimeError("Ollama binary not found after extraction")
 
 
 def _boot_ollama_and_pull() -> None:
+    global _BOOT_STATUS
     try:
         ollama_bin = _ensure_ollama()
         env = dict(os.environ)
         env.setdefault("OLLAMA_HOST", "127.0.0.1:11434")
         env.setdefault("OLLAMA_MODELS", "/tmp/ollama_models")
         pathlib.Path(env["OLLAMA_MODELS"]).mkdir(parents=True, exist_ok=True)
+        _BOOT_STATUS = "starting ollama serve"
         subprocess.Popen([ollama_bin, "serve"], env=env)
         for _ in range(30):
             try:
@@ -81,10 +102,12 @@ def _boot_ollama_and_pull() -> None:
             except Exception:
                 time.sleep(1)
         model = os.environ.get("OLLAMA_MODEL", "llama3.2:1b")
-        print(f"Pulling Ollama model {model}...")
+        _BOOT_STATUS = f"pulling {model}"
         subprocess.run([ollama_bin, "pull", model], env=env, check=False)
+        _BOOT_STATUS = f"ready:{model}"
         print(f"Ollama ready with {model}.")
     except Exception as exc:
+        _BOOT_STATUS = f"error:{exc}"
         print(f"Ollama boot warning: {exc}")
 
 
