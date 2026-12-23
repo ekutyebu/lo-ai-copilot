@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.11.1] - 2026-12-23
+### Changed
+- Pointed default extension `api_url` to live hosted backend (`https://lo-ai-copilot-api.onrender.com`) backed by Neon PostgreSQL so Store users can Sign In / Create Account out of the box.
+
 ## [3.11.0] - 2026-12-23
 ### Added
 - **`Actions ▾` Dropdown (`cmbActions`)**: Restored `✎ Proofread Selection`, `✦ + Proposal`, `↻ Rewrite Selection`, and chat mode switching (`Mode: auto/edit_doc/generate_doc/create_theme/chat`) in a clean dropdown.

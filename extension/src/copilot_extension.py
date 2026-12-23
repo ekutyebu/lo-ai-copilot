@@ -33,7 +33,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.11.0"
+EXTENSION_VERSION = "3.11.1"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.10.0 (by 2BigDev)\n"
@@ -186,7 +186,7 @@ DANGEROUS_FORMULA_RE = re.compile(r"^\s*=\s*(WEBSERVICE|DDE|SHELL|CALL|REGISTER\
 DANGEROUS_PROMPT_RE = re.compile(r"(\brm\s+-rf\b|/etc/passwd|vnd\.sun\.star\.script:|\brun\s+(a\s+)?macro\b)", re.IGNORECASE)
 
 DEFAULT_CONFIG = {
-    "api_url": "http://127.0.0.1:8000",
+    "api_url": "https://lo-ai-copilot-api.onrender.com",
     "email": "",
     "jwt_token": "",
     "plan_tier": "free",
