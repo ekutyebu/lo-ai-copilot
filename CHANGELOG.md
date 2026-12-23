@@ -3,6 +3,7 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
+- Fixed `.github/workflows/ci.yml`: moved `permissions: contents: write` to job level and switched to `python -m pytest -v --tb=short` so `app` package resolves cleanly on Linux runners.
 - Open-source contributor setup (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `CHANGELOG.md`, GitHub issue/PR templates).
 - Next-gen capability roadmap comparing Antigravity, Claude, and Gemini features.
 
