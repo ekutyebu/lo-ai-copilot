@@ -1,4 +1,4 @@
-"""Hugging Face Spaces entrypoint: boots Ollama (llama3.2:1b) + Neon DB + FastAPI on :7860."""
+"""Hugging Face Spaces entrypoint: boots Ollama (llama3.2:1b) + Neon DB + Gradio/FastAPI on :7860."""
 import os
 import pathlib
 import shutil
@@ -7,17 +7,13 @@ import threading
 import time
 import urllib.request
 
-import uvicorn
+import gradio as gr
+import spaces  # type: ignore
 
-try:
-    import gradio as gr
-    import spaces  # type: ignore
 
-    @spaces.GPU
-    def _hf_zerogpu_chat_status(prompt: str = "ping") -> str:
-        return f"LibreOffice AI Copilot API + Ollama ready ({prompt})"
-except Exception:
-    gr = None  # type: ignore
+@spaces.GPU
+def _hf_zerogpu_chat_status(prompt: str = "ping") -> str:
+    return f"LibreOffice AI Copilot API + Ollama ready ({prompt})"
 
 
 def _ensure_ollama() -> str:
@@ -31,7 +27,7 @@ def _ensure_ollama() -> str:
     bin_dir.mkdir(parents=True, exist_ok=True)
     print("Installing Ollama Linux binary...")
     subprocess.run(
-        ["bash", "-lc", f"curl -fsSL https://ollama.com/install.sh | OLLAMA_INSTALL_DIR={bin_dir} sh || (curl -fsSL https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tgz -o /tmp/o.tgz && tar -xzf /tmp/o.tgz -C {bin_dir})"],
+        ["bash", "-lc", f"curl -fsSL https://ollama.com/install.sh | OLLAMA_INSTALL_DIR={bin_dir} sh"],
         check=False,
     )
     if exe.exists():
@@ -67,18 +63,39 @@ def _boot_ollama_and_pull() -> None:
         print(f"Ollama boot warning: {exc}")
 
 
+os.environ.setdefault("OLLAMA_URL", "http://127.0.0.1:11434")
+os.environ.setdefault("OLLAMA_MODEL", "llama3.2:1b")
+
+with gr.Blocks(title="LibreOffice AI Copilot API") as demo:
+    gr.Markdown("# LibreOffice AI Copilot API + Ollama\nFastAPI endpoints are active at `/api/v1/...` and `/health`.")
+    out = gr.Textbox(label="ZeroGPU Status")
+    gr.Button("Check ZeroGPU").click(_hf_zerogpu_chat_status, outputs=out)
+
+
 if __name__ == "__main__":
-    os.environ.setdefault("OLLAMA_URL", "http://127.0.0.1:11434")
-    os.environ.setdefault("OLLAMA_MODEL", "llama3.2:1b")
     threading.Thread(target=_boot_ollama_and_pull, daemon=True).start()
     subprocess.run(["alembic", "upgrade", "head"], check=False)
     subprocess.run(["python", "-m", "app.seed"], check=False)
+
+    from app.routers import auth, changes, copilot, documents
+
+    # Launch Gradio on :7860 and attach all FastAPI routers onto Gradio's FastAPI app
     port = int(os.environ.get("PORT", "7860"))
-    from app.main import app as fastapi_app
-    if gr is not None:
-        with gr.Blocks(title="LibreOffice AI Copilot API") as _demo:
-            gr.Markdown("# LibreOffice AI Copilot API + Ollama")
-            out = gr.Textbox(label="Status")
-            gr.Button("Check ZeroGPU").click(_hf_zerogpu_chat_status, outputs=out)
-        fastapi_app = gr.mount_gradio_app(fastapi_app, _demo, path="/gradio")
-    uvicorn.run(fastapi_app, host="0.0.0.0", port=port)
+    app_ref, _, _ = demo.launch(
+        server_name="0.0.0.0",
+        server_port=port,
+        prevent_thread_lock=True,
+    )
+    fastapi_app = getattr(demo, "server", None) and getattr(demo.server, "app", None) or app_ref
+    if fastapi_app is not None and hasattr(fastapi_app, "include_router"):
+        fastapi_app.include_router(auth.router)
+        fastapi_app.include_router(documents.router)
+        fastapi_app.include_router(changes.router)
+        fastapi_app.include_router(copilot.router)
+
+        @fastapi_app.get("/health")
+        def _health():
+            return {"status": "ok"}
+
+    while True:
+        time.sleep(60)
