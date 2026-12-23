@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.6.4] - 2026-12-23
+### Added
+- Added **`✎ Edit`** (`on_edit`) and **`↻ Retry`** (`on_retry`) buttons in the AI Copilot Sidebar so users can edit or re-run their last prompt in 1 click.
+
 ## [3.6.3] - 2026-12-23
 ### Added
 - Non-freezing background-threaded animated loaders (`UnoControlProgressBar` + live Braille spinner & elapsed timer) and button busy states in both `CopilotSidebarPanel` (`AI Copilot`) and `CopilotThemePanel` (`Copilot Theme`).

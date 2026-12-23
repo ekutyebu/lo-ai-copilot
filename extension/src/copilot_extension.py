@@ -618,6 +618,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         self._last_theme = None
         self._last_edit_plan = None
         self._last_app_theme = None
+        self._last_user_msg = ""
+        self._last_user_mode = "auto"
 
         smgr = ctx.ServiceManager
         toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
@@ -727,8 +729,10 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
         prg_load = make_ctrl("ProgressBar", "prgLoad", 8, h - 130, w - 16, 4, {"ProgressValueMin": 0, "ProgressValueMax": 100, "ProgressValue": 0})
         prg_load.setVisible(False)
-        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
-        btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 108, 28, {"Label": "✓ Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
+        btn_reject = make_ctrl("Button", "btnReject", 120, h - 124, 56, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        btn_edit = make_ctrl("Button", "btnEdit", 180, h - 124, 46, 28, {"Label": "✎ Edit", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        btn_retry = make_ctrl("Button", "btnRetry", 230, h - 124, 50, 28, {"Label": "↻ Retry", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
         txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
         btn_send = make_ctrl("Button", "btnSend", w - 78, h - 88, 70, 68, {"Label": "↑ Send", "DefaultButton": True, "BackgroundColor": 0xFFFFFF, "TextColor": 0x0B0C0E})
 
@@ -736,8 +740,13 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             nw, nh = max(260, nw), max(380, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
             prg_load.setPosSize(8, nh - 130, nw - 16, 4, 15)
-            btn_approve.setPosSize(8, nh - 124, 184, 28, 15)
-            btn_reject.setPosSize(198, nh - 124, 78, 28, 15)
+            avail_w = nw - 16
+            w_edit, w_retry, w_rej = 46, 52, 56
+            w_app = max(84, avail_w - w_edit - w_retry - w_rej - 12)
+            btn_approve.setPosSize(8, nh - 124, w_app, 28, 15)
+            btn_reject.setPosSize(8 + w_app + 4, nh - 124, w_rej, 28, 15)
+            btn_edit.setPosSize(8 + w_app + w_rej + 8, nh - 124, w_edit, 28, 15)
+            btn_retry.setPosSize(8 + w_app + w_rej + w_edit + 12, nh - 124, w_retry, 28, 15)
             txt_in.setPosSize(8, nh - 88, nw - 92, 68, 15)
             btn_send.setPosSize(nw - 78, nh - 88, 70, 68, 15)
             _layout_bubbles()
@@ -766,8 +775,9 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 chip.getModel().TextColor = pri_c
             btn_approve.getModel().BackgroundColor = acc_c
             btn_approve.getModel().TextColor = _contrast_fg(acc_c)
-            btn_reject.getModel().BackgroundColor = border_c
-            btn_reject.getModel().TextColor = txt_pri
+            for b_sec in (btn_reject, btn_edit, btn_retry):
+                b_sec.getModel().BackgroundColor = border_c
+                b_sec.getModel().TextColor = txt_pri
             txt_in.getModel().BackgroundColor = bg_surf
             txt_in.getModel().TextColor = txt_pri
             btn_send.getModel().BackgroundColor = pri_c
@@ -860,8 +870,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     doc.DrawPages.insertNewByIndex(doc.DrawPages.Count)
                     return
 
-        def on_send():
-            msg = txt_in.getText().strip()
+        def on_send(override_msg=None):
+            msg = (override_msg if override_msg is not None else txt_in.getText()).strip()
             if not msg:
                 return
             if DANGEROUS_PROMPT_RE.search(msg):
@@ -871,14 +881,19 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             if not tok:
                 _add_bubble("assistant", "⚠ Account sign-in is required to use AI Copilot.")
                 return
-            txt_in.setText("")
+            if override_msg is None:
+                txt_in.setText("")
             c = _load_cfg()
             lbl_status.setText(f"✦ {c['ollama_model']} • {c['email']}")
             mode = cmb_mode.getSelectedItem() or "auto"
+            self._last_user_msg = msg
+            self._last_user_mode = mode
+            btn_edit.setEnable(True)
             _add_bubble("user", msg)
             think_idx = _add_bubble("assistant", "✦ Thinking ⠋ (0s)...")
 
             btn_send.setEnable(False)
+            btn_retry.setEnable(False)
             btn_send.setLabel("⏳")
             prg_load.setVisible(True)
             stop_ev = threading.Event()
@@ -987,6 +1002,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                         prg_load.setVisible(False)
                         btn_send.setLabel("↑ Send")
                         btn_send.setEnable(True)
+                        btn_retry.setEnable(bool(self._last_user_msg))
                     except Exception:
                         pass
 
@@ -1118,9 +1134,23 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             except Exception as exc:
                 _add_bubble("assistant", f"⚠ LanguageTool error: {exc}")
 
-        btn_send.addActionListener(_ClickListener(on_send))
+        def on_edit():
+            if self._last_user_msg:
+                txt_in.setText(self._last_user_msg)
+                try:
+                    txt_in.setFocus()
+                except Exception:
+                    pass
+
+        def on_retry():
+            if self._last_user_msg:
+                on_send(override_msg=self._last_user_msg)
+
+        btn_send.addActionListener(_ClickListener(lambda: on_send()))
         btn_approve.addActionListener(_ClickListener(on_approve))
         btn_reject.addActionListener(_ClickListener(on_reject))
+        btn_edit.addActionListener(_ClickListener(on_edit))
+        btn_retry.addActionListener(_ClickListener(on_retry))
         btn_hist.addActionListener(_ClickListener(on_history))
         btn_cfg.addActionListener(_ClickListener(on_cfg))
         btn_doc.addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
