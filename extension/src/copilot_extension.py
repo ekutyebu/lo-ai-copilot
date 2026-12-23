@@ -4,6 +4,7 @@
 - Multi-app worker (Writer, Calc, Impress) gated by human permission & formula/macro security
 - Multi-model selector (llama3.2:1b/3b, qwen2.5:3b/7b, mistral, gemma2:2b)
 """
+import base64
 import json
 import pathlib
 import re
@@ -32,19 +33,19 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.9.1"
+EXTENSION_VERSION = "3.10.0"
 
 RELEASE_NOTES_TEXT = (
-    "LibreOffice AI Copilot v3.9.0 (by 2BigDev)\n"
-    "=========================================\n\n"
-    "WHAT'S NEW IN v3.9.0:\n"
-    "• Rounded High-Contrast Copilot UI: True rounded chat bubbles and input bar matching the screenshot.\n"
-    "• Curated OS & Office Themes Only: Copilot Default (auto Light/Dark), Ubuntu Yaru (Light/Dark), macOS Sonoma (Light/Dark), and Microsoft Office 365 (Light/Dark).\n"
-    "• Microsoft Office Tabbed Ribbon Mode: Selecting Microsoft Office 365 automatically switches LibreOffice to Tabbed Ribbon tabs.\n\n"
+    "LibreOffice AI Copilot v3.10.0 (by 2BigDev)\n"
+    "==========================================\n\n"
+    "WHAT'S NEW IN v3.10.0:\n"
+    "• Upload (📎) & Voice Chat (🎤): Attach images/documents or dictate prompts locally right in the input bar.\n"
+    "• History Dropdown & + New Chat/Project: Switch workspaces, browse history, or start a fresh chat like Antigravity.\n"
+    "• Toolbar Icon Contrast Fix: Dark themes (including Ubuntu Yaru Dark) automatically keep crisp visible icons on light OS toolbars.\n\n"
     "HOW TO USE THIS EXTENSION:\n"
     "1. Open the Sidebar (Ctrl+F5) and click 'AI Copilot' or 'Copilot Theme'.\n"
-    "2. Sign in or create an account when prompted.\n"
-    "3. Type a prompt and press '➤', then click '🛡 Grant Permission & Apply'."
+    "2. Use '+ New' or 'History ▾' to start a chat or switch project workspaces.\n"
+    "3. Type, speak (🎤), or attach a file (📎), then press '➤'."
 )
 
 DEFAULT_THEMES = [
@@ -386,14 +387,18 @@ def _apply_libreoffice_app_theme(ctx, spec):
     is_dark = ("dark" in str(scheme or "").lower()) or _is_dark_int(bg_pri)
 
     if symbol:
+        sym_str = str(symbol)
+        # Keep icons crisp & visible when OS toolbar chrome is still light
+        if sym_str.endswith("_dark") and not _detect_system_dark_mode(ctx):
+            sym_str = sym_str[:-5]
         pv = PropertyValue()
         pv.Name = "nodepath"
         pv.Value = "/org.openoffice.Office.Common/Misc"
         acc = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv,))
         try:
-            acc.setPropertyValue("SymbolStyle", str(symbol))
+            acc.setPropertyValue("SymbolStyle", sym_str)
         except Exception:
-            acc.setPropertyValue("SymbolStyle", "colibre_dark" if is_dark else "colibre")
+            acc.setPropertyValue("SymbolStyle", "colibre_dark" if (is_dark and _detect_system_dark_mode(ctx)) else "colibre")
         acc.commitChanges()
 
     try:
@@ -902,6 +907,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         self._last_app_theme = None
         self._last_user_msg = ""
         self._last_user_mode = "auto"
+        self._active_workspace_id = None
+        self._hist_entries = []
 
         smgr = ctx.ServiceManager
         toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
@@ -929,14 +936,14 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             return c
 
         cfg = _load_cfg()
-        lbl_status = make_ctrl("FixedText", "lblStatus", 10, 10, w - 52, 18, {"Label": "✦ AI Copilot", "TextColor": 0xECEEF2})
+        lbl_status = make_ctrl("FixedText", "lblStatus", 10, 10, max(70, w - 188), 18, {"Label": "✦ AI Copilot", "TextColor": 0xECEEF2})
+        btn_new = make_ctrl("Button", "btnNew", w - 174, 6, 46, 22, {"Label": "+ New", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        cmb_hist = make_ctrl("ListBox", "cmbHist", w - 124, 6, 82, 22, {"Dropdown": True, "StringItemList": ("History ▾", "+ New Project...", "↻ Recent Chats"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
         btn_cfg = make_ctrl("Button", "btnCfg", w - 38, 6, 30, 22, {"Label": "⚙", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
 
         # Hidden/compact mode state (defaults to auto; also accessible via Settings)
         cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 34, 96, 22, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "app_theme", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
         cmb_mode.setVisible(False)
-        btn_hist = make_ctrl("Button", "btnHist", w - 102, 6, 58, 22, {"Label": "History", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
-        btn_hist.setVisible(False)
         btn_doc = make_ctrl("Button", "btnChipDoc", 110, 34, 80, 22, {"Label": "+ Proposal", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
         btn_doc.setVisible(False)
         btn_proof = make_ctrl("Button", "btnChipProof", 196, 34, 80, 22, {"Label": "Proofread", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
@@ -1076,20 +1083,26 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         btn_reject = make_ctrl("Button", "btnReject", 200, h - 114, 72, 26, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
         btn_approve.setVisible(False)
         btn_reject.setVisible(False)
-        txt_in = make_ctrl("Edit", "txtInput", 14, h - 70, w - 68, 48, {"MultiLine": True, "Border": 0, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2, "Text": ""})
-        btn_send = make_ctrl("Button", "btnSend", w - 50, h - 68, 36, 44, {"Label": "➤", "DefaultButton": True, "BackgroundColor": 0x1D63D8, "TextColor": 0xFFFFFF})
+        txt_in = make_ctrl("Edit", "txtInput", 14, h - 70, max(100, w - 126), 48, {"MultiLine": True, "Border": 0, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2, "Text": ""})
+        btn_upload = make_ctrl("Button", "btnUpload", w - 108, h - 66, 28, 40, {"Label": "📎", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
+        btn_voice = make_ctrl("Button", "btnVoice", w - 78, h - 66, 28, 40, {"Label": "🎤", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
+        btn_send = make_ctrl("Button", "btnSend", w - 46, h - 66, 34, 40, {"Label": "➤", "DefaultButton": True, "BackgroundColor": 0x1D63D8, "TextColor": 0xFFFFFF})
 
         def on_resize(nw, nh):
             nw, nh = max(260, nw), max(380, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
-            lbl_status.setPosSize(10, 10, max(100, nw - 52), 18, 15)
+            lbl_status.setPosSize(10, 10, max(60, nw - 188), 18, 15)
+            btn_new.setPosSize(nw - 174, 6, 46, 22, 15)
+            cmb_hist.setPosSize(nw - 124, 6, 82, 22, 15)
             btn_cfg.setPosSize(nw - 38, 6, 30, 22, 15)
             prg_load.setPosSize(10, nh - 84, nw - 20, 4, 15)
             w_app = max(140, nw - 100)
             btn_approve.setPosSize(10, nh - 114, w_app, 26, 15)
             btn_reject.setPosSize(16 + w_app, nh - 114, 74, 26, 15)
-            txt_in.setPosSize(14, nh - 70, nw - 68, 48, 15)
-            btn_send.setPosSize(nw - 50, nh - 68, 36, 44, 15)
+            txt_in.setPosSize(14, nh - 70, max(100, nw - 126), 48, 15)
+            btn_upload.setPosSize(nw - 108, nh - 66, 28, 40, 15)
+            btn_voice.setPosSize(nw - 78, nh - 66, 28, 40, 15)
+            btn_send.setPosSize(nw - 46, nh - 66, 34, 40, 15)
             _layout_bubbles()
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
@@ -1107,10 +1120,15 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             lbl_status.getModel().TextColor = txt_pri
             cmb_mode.getModel().BackgroundColor = bg_surf
             cmb_mode.getModel().TextColor = txt_pri
-            btn_hist.getModel().BackgroundColor = border_c
-            btn_hist.getModel().TextColor = txt_pri
-            btn_cfg.getModel().BackgroundColor = border_c
+            btn_new.getModel().BackgroundColor = bg_surf
+            btn_new.getModel().TextColor = txt_pri
+            cmb_hist.getModel().BackgroundColor = bg_surf
+            cmb_hist.getModel().TextColor = txt_pri
+            btn_cfg.getModel().BackgroundColor = bg_surf
             btn_cfg.getModel().TextColor = txt_pri
+            for b_ico in (btn_upload, btn_voice):
+                b_ico.getModel().BackgroundColor = bg_surf
+                b_ico.getModel().TextColor = _hex_to_int(t.get("text_muted"), 0x8B95A7)
             for chip in (btn_doc, btn_proof):
                 chip.getModel().BackgroundColor = bg_surf
                 chip.getModel().TextColor = pri_c
@@ -1324,7 +1342,10 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                         set_pending(edit_plan=edit_plan)
                         return
 
-                    res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", {"message": msg, "mode": mode}, method="POST", token=tok)
+                    chat_body = {"message": msg, "mode": mode}
+                    if self._active_workspace_id:
+                        chat_body["workspace_id"] = self._active_workspace_id
+                    res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", chat_body, method="POST", token=tok)
                     extra = res.get("payload_json") or {}
                     plan, theme, edit_plan = extra.get("plan"), extra.get("theme"), extra.get("edit_plan")
                     lines = [f"✦ {res['content']}"]
@@ -1493,15 +1514,181 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             if self._last_user_msg:
                 on_send(override_msg=self._last_user_msg)
 
+        def _clear_chat_for_new(welcome_msg="Started a new chat. Ask me anything!"):
+            for b_ctrl, _, _, _, av_ctrl in self._bubbles:
+                try:
+                    b_ctrl.setVisible(False)
+                    if av_ctrl:
+                        av_ctrl.setVisible(False)
+                except Exception:
+                    pass
+            self._bubbles.clear()
+            set_pending()
+            _add_bubble("assistant", welcome_msg)
+
+        def _refresh_history_dropdown():
+            c = _load_cfg()
+            tok = c.get("jwt_token")
+            items = ["History ▾", "+ New Project...", "↻ Recent Chats"]
+            entries = [("header", None), ("new_project", None), ("recent", None)]
+            if tok:
+                try:
+                    ws_list = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/workspaces", method="GET", token=tok)
+                    for w_item in ws_list[:8]:
+                        items.append(f"📁 {w_item['name']}")
+                        entries.append(("workspace", w_item))
+                except Exception:
+                    pass
+            self._hist_entries = entries
+            cmb_hist.getModel().StringItemList = tuple(items)
+            cmb_hist.selectItemPos(0, True)
+
+        def _open_new_project_dialog():
+            tok = _ensure_token(ctx, frame)
+            if not tok:
+                return
+            dlg_m = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
+            dlg_m.Width = 220
+            dlg_m.Height = 115
+            dlg_m.Title = "New Project Workspace"
+            _add_ctrl(dlg_m, "FixedText", "lblN", 8, 8, 204, 12, {"Label": "Project Name:"})
+            _add_ctrl(dlg_m, "Edit", "edN", 8, 22, 204, 14, {"Text": ""})
+            _add_ctrl(dlg_m, "FixedText", "lblI", 8, 42, 204, 12, {"Label": "Project Instructions (optional):"})
+            _add_ctrl(dlg_m, "Edit", "edI", 8, 56, 204, 24, {"MultiLine": True, "Text": ""})
+            _add_ctrl(dlg_m, "Button", "btnCreate", 132, 88, 80, 18, {"Label": "Create Project", "DefaultButton": True})
+            dlg = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
+            dlg.setModel(dlg_m)
+            dlg.createPeer(toolkit, frame.getContainerWindow() if frame else None)
+
+            def _create():
+                name = dlg.getControl("edN").getText().strip()
+                instr = dlg.getControl("edI").getText().strip()
+                if not name:
+                    return
+                c = _load_cfg()
+                try:
+                    ws = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/workspaces", {"name": name, "instructions": instr}, method="POST", token=tok)
+                    self._active_workspace_id = ws["id"]
+                    dlg.endExecute()
+                    _refresh_history_dropdown()
+                    _clear_chat_for_new(f"📁 Switched to project '{ws['name']}'. Ask me anything!")
+                except Exception as exc:
+                    _add_bubble("assistant", f"⚠ Project error: {exc}")
+                    dlg.endExecute()
+
+            dlg.getControl("btnCreate").addActionListener(_ClickListener(_create))
+            dlg.execute()
+            dlg.dispose()
+
+        def _on_hist_select():
+            pos = cmb_hist.getSelectedItemPos()
+            if pos <= 0 or pos >= len(self._hist_entries):
+                return
+            kind, data = self._hist_entries[pos]
+            cmb_hist.selectItemPos(0, True)
+            if kind == "new_project":
+                _open_new_project_dialog()
+            elif kind == "recent":
+                on_history()
+            elif kind == "workspace" and data:
+                self._active_workspace_id = data["id"]
+                _clear_chat_for_new(f"📁 Active project: '{data['name']}'. Ask me anything!")
+
+        def _on_upload():
+            tok = _ensure_token(ctx, frame)
+            if not tok:
+                return
+            try:
+                fp = smgr.createInstanceWithContext("com.sun.star.ui.dialogs.FilePicker", ctx)
+                fp.setTitle("Attach Image or Document to AI Copilot")
+                fp.appendFilter("Images & Documents", "*.png;*.jpg;*.jpeg;*.webp;*.txt;*.md;*.csv;*.odt;*.docx")
+                if fp.execute() != 1:
+                    return
+                files = fp.getFiles()
+                if not files:
+                    return
+                local_path = pathlib.Path(uno.fileUrlToSystemPath(files[0]))
+                ext = local_path.suffix.lower()
+                c = _load_cfg()
+                base = c["api_url"].rstrip("/")
+                if ext in {".png", ".jpg", ".jpeg", ".webp"}:
+                    _add_bubble("user", f"📎 Attached image: {local_path.name}")
+                    think_idx = _add_bubble("assistant", "✦ Extracting from image ⠋...")
+                    b64 = base64.b64encode(local_path.read_bytes()).decode("ascii")
+
+                    def _vis_worker():
+                        try:
+                            res = _http_json(
+                                f"{base}/api/v1/copilot/vision/extract",
+                                {"image_base64": b64, "prompt": txt_in.getText().strip() or "Extract structured document plan from this image."},
+                                method="POST",
+                                token=tok,
+                            )
+                            plan = res.get("plan")
+                            _update_bubble(think_idx, f"✦ Extracted '{plan.get('title', local_path.name)}' ({len(plan.get('blocks', []))} blocks).\nClick '🛡 Grant Permission & Apply'.")
+                            set_pending(plan=plan)
+                        except Exception as exc:
+                            _update_bubble(think_idx, f"⚠ Vision upload error: {exc}")
+
+                    threading.Thread(target=_vis_worker, daemon=True).start()
+                else:
+                    snippet = local_path.read_text(encoding="utf-8", errors="ignore")[:1200] if ext in {".txt", ".md", ".csv"} else ""
+                    _add_bubble("user", f"📎 Attached file: {local_path.name}")
+                    if snippet:
+                        txt_in.setText(f"Regarding attached file '{local_path.name}':\n{snippet[:600]}\n\n")
+                    _add_bubble("assistant", f"✦ Loaded '{local_path.name}'. Type your question and press ➤.")
+            except Exception as exc:
+                _add_bubble("assistant", f"⚠ Upload error: {exc}")
+
+        def _on_voice():
+            btn_voice.setEnable(False)
+            btn_voice.setLabel("🔴")
+            _add_bubble("assistant", "🎤 Listening locally (speak clearly for up to 5 seconds)...")
+
+            def _voice_worker():
+                try:
+                    if sys.platform == "win32":
+                        ps_cmd = (
+                            "Add-Type -AssemblyName System.Speech; "
+                            "$r = New-Object System.Speech.Recognition.SpeechRecognitionEngine; "
+                            "$r.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); "
+                            "$r.SetInputToDefaultAudioDevice(); "
+                            "$res = $r.Recognize([TimeSpan]::FromSeconds(6)); "
+                            "if ($res) { Write-Output $res.Text }"
+                        )
+                        out = subprocess.check_output(["powershell", "-NoProfile", "-Command", ps_cmd], stderr=subprocess.DEVNULL, timeout=10).decode("utf-8", errors="ignore").strip()
+                    else:
+                        out = ""
+                    if out:
+                        cur = txt_in.getText().strip()
+                        txt_in.setText(f"{cur} {out}".strip() if cur else out)
+                        _add_bubble("assistant", f"🎤 Heard: \"{out}\" — press ➤ to send.")
+                    else:
+                        _add_bubble("assistant", "🎤 No speech detected (check microphone permissions or type below).")
+                except Exception as exc:
+                    _add_bubble("assistant", f"🎤 Voice unavailable on this device: {str(exc)[:80]}")
+                finally:
+                    try:
+                        btn_voice.setLabel("🎤")
+                        btn_voice.setEnable(True)
+                    except Exception:
+                        pass
+
+            threading.Thread(target=_voice_worker, daemon=True).start()
+
         btn_send.addActionListener(_ClickListener(lambda: on_send()))
         btn_approve.addActionListener(_ClickListener(on_approve))
         btn_reject.addActionListener(_ClickListener(on_reject))
         btn_edit.addActionListener(_ClickListener(on_edit))
         btn_retry.addActionListener(_ClickListener(on_retry))
-        btn_hist.addActionListener(_ClickListener(on_history))
+        btn_new.addActionListener(_ClickListener(lambda: (setattr(self, "_active_workspace_id", None), _clear_chat_for_new())))
+        cmb_hist.addItemListener(_ItemListener(_on_hist_select))
+        btn_upload.addActionListener(_ClickListener(_on_upload))
+        btn_voice.addActionListener(_ClickListener(_on_voice))
         btn_cfg.addActionListener(_ClickListener(on_cfg))
         btn_doc.addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
         btn_proof.addActionListener(_ClickListener(on_proof))
+        _refresh_history_dropdown()
         threading.Thread(target=lambda: (time.sleep(0.4), _maybe_show_release_notes(ctx, frame)), daemon=True).start()
 
     def getRealInterface(self):

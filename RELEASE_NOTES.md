@@ -1,4 +1,4 @@
-# Release Notes — LibreOffice AI Copilot `v3.7.0`
+# Release Notes — LibreOffice AI Copilot `v3.10.0`
 
 **Release Date:** 2026-12-23  
 **Publisher:** 2BigDev  
@@ -6,9 +6,11 @@
 
 ---
 
-## What's New in `v3.7.0`
-- **First-Install & Post-Update Release Notes Dialog**: Automatically shows a welcome & quick-start release notes dialog once when you install for the first time or update to a new version (`last_seen_version` tracked in `~/.lo_ai_copilot_config.json`).
-- **Complete App Documentation**: Added [docs/USER_GUIDE.md](docs/USER_GUIDE.md), [RELEASE_NOTES.md](RELEASE_NOTES.md), and an overhauled [README.md](README.md) with full Windows/Ubuntu setup, MCP Server, Slash Skills, and Theme Studio guides.
+## What's New in `v3.10.0`
+- **Upload (`📎`) & Voice Chat (`🎤`)**: Attach images (local Vision extraction) or documents directly in the input bar, or dictate prompts locally via Windows Speech Recognition.
+- **Antigravity-Style `+ New` & `History ▾` Dropdown**: Start fresh chats, switch Project Workspaces, create new projects (`+ New Project...`), and load recent history from one clean dropdown.
+- **Curated OS & Office Themes + MS Office Ribbon Mode**: **Copilot Midnight/Daylight** (OS-synced), **Ubuntu Yaru (Dark/Light)**, **macOS Sonoma (Dark/Light)**, and **Microsoft Office 365 (Dark/Light)** with automatic Tabbed Ribbon (`notebookbar.ui`) switching.
+- **Rounded High-Contrast UI & Toolbar Icon Fix**: Rounded chat bubbles & input bar, high-contrast colors, and automatic crisp icon selection on light OS toolbars.
 
 ## Highlights from `v3.1.0` – `v3.6.5`
 - **Copilot Theme Tab & 1-Click Whole-App Sync (`v3.6.0`–`v3.6.1`)**: Dedicated `Copilot Theme` Sidebar tab with built-in curated themes, user-generated themes, AI theme generator, `↺ Reset Default`, and simultaneous LibreOffice 26.8 (`ApplicationAppearance`, `SymbolStyle`, `ColorSchemes`) + Copilot UI restyling.

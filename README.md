@@ -25,13 +25,13 @@ Most AI office plugins send your private documents to cloud APIs and overwrite f
 
 ### Key Features
 - **Docked `AI Copilot` Sidebar (`Writer`, `Calc`, `Impress`)**:
-  - Same-window proposal insertion (`Title`, `Heading 1/2`, paragraphs, bullet lists, native tables).
-  - Non-freezing animated loaders (`ProgressBar` + live thinking spinner) and under-bubble **`✎ Edit`** & **`↻ Retry`** controls.
+  - Rounded high-contrast chat UI with **`+ New`** chat, **`History ▾`** dropdown (recent chats + Project Workspaces + `+ New Project...`), **`📎` File/Vision Upload**, and **`🎤` Local Voice Input**.
+  - Same-window proposal insertion (`Title`, `Heading 1/2`, paragraphs, bullet lists, native tables), non-freezing animated loaders, and under-bubble **`✎ Edit`** & **`↻ Retry`** controls.
   - Multi-model selector (`llama3.2:1b`, `llama3.2:3b`, `qwen2.5:3b/7b`, `mistral`, `gemma2:2b`).
-  - First-install & post-update **What's New & How to Use** release notes dialog.
+  - First-install Theme Manager onboarding & post-update **What's New & How to Use** release notes dialog.
 - **1-Click `Copilot Theme` Tab**:
-  - Built-in curated themes (*Obsidian Midnight*, *Nordic Slate*, *Academic Paper*, *Emerald Forest*, *Sunset Amber*) + user-generated themes + in-tab AI theme generator.
-  - Simultaneously updates **LibreOffice 26.8+** (`ApplicationAppearance`, `SymbolStyle`, `ColorSchemes`) and **all Copilot Sidebar panels** in 1 click, with **`↺ Reset Default`**.
+  - Curated OS & Office themes: **Copilot Midnight/Daylight** (auto-matched to OS Light/Dark), **Ubuntu Yaru (Dark/Light)**, **macOS Sonoma (Dark/Light)**, and **Microsoft Office 365 (Dark/Light)** — plus user-generated themes and in-tab AI theme generator.
+  - **Microsoft Office Tabbed Ribbon Mode**: Applying **Microsoft Office 365** switches LibreOffice's toolbar layout to `notebookbar.ui` (Tabbed Ribbon), while OS/Default themes use Standard Toolbar + Sidebar.
 - **FastAPI REST API (`/api/v1`) & Web Studio**:
   - Mandatory JWT Auth + RBAC (`admin`, `editor`, `reviewer`, `reader`), Neon/PostgreSQL persistence, immutable SHA-256 document versioning, and audit logging.
   - SSE streaming (`/api/v1/copilot/chat/stream`), Custom Personas & Project Workspaces, Word-level inline diffs, local Vision extraction, and cited workspace RAG.

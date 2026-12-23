@@ -4,6 +4,13 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-23
+### Added & Fixed
+- **Upload (`📎`) & Voice Chat (`🎤`) in Sidebar**: Attach images (via `/api/v1/copilot/vision/extract`) or documents directly from the input bar, or dictate prompts locally using Windows Speech Recognition (`System.Speech`).
+- **`+ New` Chat & `History ▾` Dropdown**: Antigravity-style `+ New` chat button and `History ▾` dropdown for recent chats, switching Project Workspaces, and creating new projects (`+ New Project...`).
+- **Dark Theme Toolbar Icon Contrast Fix**: Automatically selects crisp light-toolbar-compatible icons when the host OS toolbar chrome is light (fixing **Ubuntu Yaru Dark** icon visibility).
+- Updated `README.md`, `docs/USER_GUIDE.md`, and `RELEASE_NOTES.md`.
+
 ## [3.9.1] - 2026-12-23
 ### Fixed
 - Fixed **Ubuntu Yaru Dark** toolbar icon visibility by switching `symbol_style` from `breeze_dark` to high-contrast `colibre_dark`.

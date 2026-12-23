@@ -37,12 +37,11 @@ Open the right **Sidebar** (`Ctrl+F5` if hidden) and click the **AI Copilot** ic
 - **`chat`**: General local AI Q&A and slash skills (`/help`, `/summarize`, `/table`, `/translate`, `/theme`).
 
 ### Workflow & Controls
-1. Type a prompt (or click a quick chip: **`+ Proposal`**, **`Dark LO`**, **`Proofread`**) and click **`↑ Send`**.
-2. A non-freezing **animated loader** (`✦ Thinking ⠋...` + progress bar) keeps LibreOffice responsive while Ollama generates.
-3. Under your latest request bubble, use:
-   - **`✎ Edit`** — loads your last prompt back into the input box so you can tweak and resend it.
-   - **`↻ Retry`** — re-runs your last prompt immediately in 1 click.
-4. When the AI proposes a document, edit, or theme, review it and click **`✓ Grant Permission & Apply`** (or **`Dismiss`**):
+1. Use **`+ New`** to start a fresh chat, or **`History ▾`** to load recent chats, switch **Project Workspaces**, or create a **`+ New Project...`**.
+2. Type a prompt, click **`📎`** to attach an image (Vision extraction) or document, or click **`🎤`** for local voice dictation, then press **`➤`**.
+3. A non-freezing **animated loader** (`✦ Thinking ⠋...` + progress bar) keeps LibreOffice responsive while Ollama generates.
+4. Under your latest request bubble, use **`✎ Edit`** (tweak & resend) or **`↻ Retry`** (re-run immediately).
+5. When the AI proposes a document, edit, or theme, review it and click **`🛡 Grant Permission & Apply`** (or **`Dismiss`**):
    - **Document Proposals** insert directly into your **current active Writer window** (or open a new document if none is open).
    - **Edits & Themes** apply immediately with full audit logging.
 
@@ -51,10 +50,8 @@ Open the right **Sidebar** (`Ctrl+F5` if hidden) and click the **AI Copilot** ic
 ## 4. Using the `Copilot Theme` Tab (1-Click Whole-App Theming)
 Click the **Copilot Theme** icon in the right Sidebar (or **AI Copilot -> Copilot Theme Gallery** in the top menu):
 
-1. **Browse Default & User Themes**: Choose from built-in curated themes (*Obsidian Midnight*, *Nordic Slate*, *Academic Paper*, *Emerald Forest*, *Sunset Amber*) or your own saved custom themes.
-2. **1-Click Sync**: Click **`✦ Apply to Copilot + LibreOffice (1 Click)`** to simultaneously update:
-   - LibreOffice's **Appearance** (Light/Dark), **SymbolStyle** (icon pack), and **ColorSchemes** (`AppBackground`, `DocColor`, `FontColor`).
-   - All open **Copilot Sidebar** panels (`AI Copilot` + `Copilot Theme`).
+1. **Browse Curated OS/Office & User Themes**: Choose from **Copilot Midnight/Daylight** (auto-matched to your OS Light/Dark mode), **Ubuntu Yaru (Dark/Light)**, **macOS Sonoma (Dark/Light)**, **Microsoft Office 365 (Dark/Light)**, or your own saved custom themes.
+2. **1-Click Sync & Microsoft Office Ribbon Mode**: Click **`✦ Apply to Copilot + LibreOffice (1 Click)`** to simultaneously update LibreOffice's Appearance, Icons, ColorSchemes, and Copilot Sidebar — and when using **Microsoft Office 365**, LibreOffice automatically switches to **Tabbed Ribbon** mode (`notebookbar.ui`).
 3. **Generate New Themes with AI**: Type any theme idea (e.g. `"Cyberpunk neon dark"`), click **`✨ Generate, Save & Select Theme`**, and it saves and applies automatically.
 4. **Revert Anytime**: Click **`↺ Reset Default`** to restore LibreOffice's System/Default appearance.
 
