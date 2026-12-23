@@ -19,10 +19,10 @@ Welcome to **LibreOffice AI Copilot** by **2BigDev** — a local-first AI assist
 ---
 
 ## 2. Account Sign In & Registration
-The extension connects automatically to the live cloud API (`https://lo-ai-copilot-api.onrender.com`) backed by Neon PostgreSQL:
+The extension connects automatically to the live cloud API (`https://lo-ai-copilot-api.onrender.com`) backed by Neon PostgreSQL and Cloud Ollama (`https://huggingface.co/spaces/2BigDev/lo-ai-copilot`):
 1. Enter your **Email** and **Password** and click **Create Account** (or sign in with the demo account `editor@copilot.local` / `EditorPass123!`).
 2. Your session stores only a **JWT token** in `~/.lo_ai_copilot_config.json` — plaintext passwords are never written to disk.
-3. For 100% local AI generation, ensure Ollama is running (`ollama pull llama3.2:1b`).
+3. No local servers are required! *(If you prefer 100% offline inference, you can optionally run Ollama locally on `:11434`.)*
 
 ---
 

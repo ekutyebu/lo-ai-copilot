@@ -71,17 +71,18 @@ Switch models anytime using the **`Model`** dropdown in the Sidebar (`ollama pul
 - **LibreOffice Extensions Store:** [LibreOffice AI Copilot (Extension #99932)](https://extensions.libreoffice.org/en/extensions/show/99932)
 - **GitHub Latest `.oxt` Release:** [github.com/ekutyebu/lo-ai-copilot/releases/latest](https://github.com/ekutyebu/lo-ai-copilot/releases/latest)
 - **Live Cloud API & Interactive Swagger Docs:** [lo-ai-copilot-api.onrender.com/docs](https://lo-ai-copilot-api.onrender.com/docs) ([Health Check](https://lo-ai-copilot-api.onrender.com/health))
+- **Cloud Ollama Engine (ZeroGPU):** [huggingface.co/spaces/2BigDev/lo-ai-copilot](https://huggingface.co/spaces/2BigDev/lo-ai-copilot)
 - **Demo Account:** `editor@copilot.local` / `EditorPass123!` (or click **Create Account** in the extension)
 
 ---
 
 ## Quick Start
 
-### 1. Install the LibreOffice Extension (`.oxt` — Windows, Ubuntu, macOS)
+### 1. Install the LibreOffice Extension (`.oxt` — Zero Local Setup!)
 1. Download `lo-ai-copilot.oxt` from [**Latest Release**](https://github.com/ekutyebu/lo-ai-copilot/releases/latest) or the [**LibreOffice Extensions Store**](https://extensions.libreoffice.org/en/extensions/show/99932).
 2. In LibreOffice: **Tools → Extension Manager... → Add...** -> select `lo-ai-copilot.oxt`.
 3. Restart LibreOffice completely and open the Sidebar (`Ctrl+F5`).
-4. **Sign In** (`editor@copilot.local` / `EditorPass123!` or **Create Account**) — connects automatically to the live `https://lo-ai-copilot-api.onrender.com` backend + Neon PostgreSQL! For local AI generation, make sure [Ollama](https://ollama.com) is running (`ollama pull llama3.2:1b`).
+4. **Sign In** (`editor@copilot.local` / `EditorPass123!` or **Create Account**) — connects automatically to `https://lo-ai-copilot-api.onrender.com` + Neon PostgreSQL + Cloud Ollama (`2BigDev/lo-ai-copilot`) with **no local servers required**! *(Optional: run Ollama locally if you want 100% offline/air-gapped inference.)*
 
 ### 2. Run Local Services (Windows)
 ```powershell
