@@ -29,12 +29,19 @@ def _ensure_ollama() -> str:
     if exe.exists():
         return str(exe)
     bin_dir.mkdir(parents=True, exist_ok=True)
-    tgz = "/tmp/ollama.tgz"
-    print("Downloading Ollama Linux binary...")
-    subprocess.run(["curl", "-fsSL", "https://ollama.com/download/ollama-linux-amd64.tgz", "-o", tgz], check=True)
-    subprocess.run(["tar", "-xzf", tgz, "-C", str(bin_dir)], check=True)
-    os.chmod(exe, 0o755)
-    return str(exe)
+    print("Installing Ollama Linux binary...")
+    subprocess.run(
+        ["bash", "-lc", f"curl -fsSL https://ollama.com/install.sh | OLLAMA_INSTALL_DIR={bin_dir} sh || (curl -fsSL https://github.com/ollama/ollama/releases/latest/download/ollama-linux-amd64.tgz -o /tmp/o.tgz && tar -xzf /tmp/o.tgz -C {bin_dir})"],
+        check=False,
+    )
+    if exe.exists():
+        os.chmod(exe, 0o755)
+        return str(exe)
+    alt = bin_dir / "ollama"
+    if alt.exists():
+        os.chmod(alt, 0o755)
+        return str(alt)
+    raise RuntimeError("Ollama binary install failed")
 
 
 def _boot_ollama_and_pull() -> None:
