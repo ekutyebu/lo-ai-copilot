@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.8.2] - 2026-12-23
+### Fixed
+- Fixed `ValueError` 5-tuple unpack in `_layout_bubbles()` so `CopilotSidebarPanel` renders cleanly.
+
 ## [3.8.1] - 2026-12-23
 ### Changed
 - Matched the screenshot UI 1:1: clean `✦ AI Copilot` + `⚙` header, `✦` avatar beside assistant bubbles, hidden-until-pending `🛡 Grant Permission & Apply` bar, and automatic upgrade from legacy `Obsidian Midnight` to `Copilot Midnight (Default Dark)`.

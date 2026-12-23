@@ -32,7 +32,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.8.1"
+EXTENSION_VERSION = "3.8.2"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.8.0 (by 2BigDev)\n"
@@ -855,7 +855,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             visible, used_h = [], 0
             seen_user = False
             for item in reversed(self._bubbles):
-                _, is_u, _, bh = item
+                _, is_u, _, bh, _ = item
                 extra = 20 if (is_u and not seen_user) else 0
                 if used_h + bh + 10 + extra <= avail_h or not visible:
                     visible.append(item)
