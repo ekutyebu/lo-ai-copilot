@@ -180,6 +180,7 @@
               <option value="chat">Chat</option>
             </select>
             <select id="personaSelect"><option value="">Default Copilot</option></select>
+            <label class="pill-btn" style="cursor:pointer;">📷 Vision <input id="visionFile" type="file" accept="image/*" style="display:none;" onchange="uploadVision()" /></label>
             <span id="modelLabel" style="font-size:0.8rem;color:var(--muted);">llama3.2:1b</span>
           </div>
           <button class="send-btn" title="Send" onclick="sendChat()">↑</button>
@@ -584,6 +585,19 @@
       const msgs = await r.json();
       document.getElementById("chatScroll").innerHTML = "";
       msgs.forEach(m => m.role === "user" ? appendUser(m.content) : appendAI(m));
+    }
+
+    async function uploadVision() {
+      if (!token) return openModal("loginModal");
+      const f = document.getElementById("visionFile").files[0];
+      if (!f) return;
+      appendUser(`📷 Extract document blueprint from image: ${f.name}`);
+      const fd = new FormData();
+      fd.append("file", f);
+      const r = await fetch("/api/v1/copilot/vision/extract", { method: "POST", headers: { "Authorization": `Bearer ${token}` }, body: fd });
+      const data = await r.json();
+      if (!r.ok) return appendAI({ content: `Vision error: ${data.detail}`, payload_json: {} });
+      appendAI({ content: `Extracted '${data.plan.title}' (${data.plan.blocks.length} blocks). Grant permission to build.`, payload_json: data });
     }
 
     async function loadAudit() {

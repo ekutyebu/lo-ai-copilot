@@ -1335,6 +1335,94 @@
         ]
       }
     },
+    "/api/v1/copilot/vision/extract": {
+      "post": {
+        "tags": [
+          "copilot"
+        ],
+        "summary": "Vision Extract To Plan",
+        "operationId": "vision_extract_to_plan_api_v1_copilot_vision_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_vision_extract_to_plan_api_v1_copilot_vision_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/copilot/research": {
+      "post": {
+        "tags": [
+          "copilot"
+        ],
+        "summary": "Cited Workspace Research",
+        "operationId": "cited_workspace_research_api_v1_copilot_research_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/copilot/documents/build": {
       "post": {
         "tags": [
@@ -1610,6 +1698,31 @@
           "file"
         ],
         "title": "Body_import_document_api_v1_documents_import_post"
+      },
+      "Body_vision_extract_to_plan_api_v1_copilot_vision_extract_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "instruction": {
+            "type": "string",
+            "title": "Instruction",
+            "default": "Extract text and tables into a structured LibreOffice document."
+          },
+          "vision_model": {
+            "type": "string",
+            "title": "Vision Model",
+            "default": "llama3.2-vision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_vision_extract_to_plan_api_v1_copilot_vision_extract_post"
       },
       "ChatMessageOut": {
         "properties": {

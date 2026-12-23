@@ -1,6 +1,7 @@
+import base64
 import json
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -468,6 +469,59 @@ async def copilot_chat_stream(
             db.commit()
 
     return StreamingResponse(_event_gen(), media_type="text/event-stream")
+
+
+@router.post("/vision/extract")
+async def vision_extract_to_plan(
+    file: UploadFile = File(...),
+    instruction: str = Form(default="Extract text and tables into a structured LibreOffice document."),
+    vision_model: str = Form(default="llama3.2-vision"),
+    current_user: User = Depends(require_role("admin", "editor")),
+    db: Session = Depends(get_db),
+):
+    enforce_rate_limit(f"vision:{current_user.id}", max_requests=10, window_sec=60)
+    check_malicious_prompt(instruction, current_user.id, None, db)
+    check_and_consume_quota(current_user, db)
+
+    raw = await file.read()
+    if len(raw) > settings.MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Image exceeds MAX_UPLOAD_MB")
+    b64 = base64.b64encode(raw).decode("ascii")
+
+    try:
+        plan, ms = await ollama_adapter.propose_plan_from_image(settings.OLLAMA_URL, vision_model, b64, instruction)
+    except RuntimeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+
+    log_audit(db, actor_id=current_user.id, action="copilot.vision_extract", details={"model": vision_model, "blocks": len(plan.blocks)})
+    db.commit()
+    return {"plan": plan.model_dump(), "latency_ms": ms}
+
+
+@router.post("/research")
+async def cited_workspace_research(
+    payload: ChatTurnRequest,
+    current_user: User = Depends(require_role("admin", "editor", "reviewer")),
+    db: Session = Depends(get_db),
+):
+    enforce_rate_limit(f"research:{current_user.id}", max_requests=15, window_sec=60)
+    check_malicious_prompt(payload.message, current_user.id, payload.document_id, db)
+    check_and_consume_quota(current_user, db)
+
+    snippets = retrieve_relevant_snippets(current_user.id, payload.message, db, top_k=5)
+    citations = [{"source": s["document_title"], "snippet": s["snippet"]} for s in snippets]
+    ctx_block = "\n".join(f"[{i+1}] ({c['source']}): {c['snippet']}" for i, c in enumerate(citations))
+    prompt = f"Synthesize a clear, cited answer using [1], [2], etc. from these sources:\n{ctx_block}\n\nQuestion: {payload.message}"
+    try:
+        answer = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prompt)
+    except RuntimeError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+
+    log_audit(db, actor_id=current_user.id, action="copilot.research", details={"citations": len(citations)})
+    db.commit()
+    return {"answer": answer, "citations": citations}
 
 
 @router.post("/documents/build", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)

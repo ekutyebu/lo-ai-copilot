@@ -3,7 +3,15 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
-- Future Phase E upgrade tracked in `implementation_plan.md`.
+- All planned roadmap phases (A-E) completed.
+
+## [3.5.0] - 2026-12-23
+### Added
+- **Phase E (Local Multimodal Vision & Cited Research)**:
+  - Added `propose_plan_from_image` in `app/adapters/ollama_adapter.py` and `POST /api/v1/copilot/vision/extract` in `app/routers/copilot.py`.
+  - Added `POST /api/v1/copilot/research` for multi-source cited workspace synthesis.
+  - Added **📷 Vision** upload button in `frontend/index.html` and bumped `.oxt` to `v3.5.0`.
+  - Added `test_vision_extract_and_cited_research` in `tests/test_api.py`.
 
 ## [3.4.0] - 2026-12-23
 ### Added

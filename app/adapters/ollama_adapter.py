@@ -169,3 +169,37 @@ async def stream_chat_events(url: str, model: str, message: str):
         yield {"type": "done", "content": "".join(full_parts), "latency_ms": latency_ms}
     except (httpx.HTTPError, KeyError, ValueError) as exc:
         yield {"type": "error", "detail": f"AI unavailable: {exc}"}
+
+
+async def propose_plan_from_image(
+    url: str,
+    model: str,
+    image_b64: str,
+    instruction: str = "Extract all text and tables into a structured document plan.",
+) -> tuple[DocumentPlan, int]:
+    """Call local Ollama vision model with base64 image and return validated DocumentPlan."""
+    payload = {
+        "model": model,
+        "stream": False,
+        "format": DOC_PLAN_SCHEMA,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are a document OCR & layout architect. Return ONLY JSON matching the DocumentPlan schema.",
+            },
+            {
+                "role": "user",
+                "content": instruction,
+                "images": [image_b64],
+            },
+        ],
+    }
+    start = time.perf_counter()
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            r = await client.post(f"{url.rstrip('/')}/api/chat", json=payload)
+            r.raise_for_status()
+            plan = DocumentPlan.model_validate_json(r.json()["message"]["content"])
+            return plan, int((time.perf_counter() - start) * 1000)
+    except (httpx.HTTPError, ValidationError, KeyError, ValueError) as exc:
+        raise RuntimeError(f"Vision AI unavailable: {exc}")

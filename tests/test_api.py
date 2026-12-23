@@ -501,3 +501,34 @@ def test_slash_skills_and_mcp_server_tools(client):
     )
     parsed = _json.loads(diff_resp["result"]["content"][0]["text"])
     assert parsed["added_words"] == 1
+
+
+def test_vision_extract_and_cited_research(client, monkeypatch):
+    from app.schemas import DocumentBlock, DocumentPlan
+
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+
+    async def mock_vision(url, model, image_b64, instruction=""):
+        return DocumentPlan(title="Scanned Invoice", blocks=[DocumentBlock(type="heading_1", text="Invoice #101")]), 15
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.propose_plan_from_image", mock_vision)
+    vr = c.post(
+        "/api/v1/copilot/vision/extract",
+        headers={"Authorization": f"Bearer {tok}"},
+        files={"file": ("scan.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+    )
+    assert vr.status_code == 200
+    assert vr.json()["plan"]["title"] == "Scanned Invoice"
+
+    async def mock_chat(url, model, message):
+        return "Summary with [1] citation."
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.chat_reply", mock_chat)
+    rr = c.post(
+        "/api/v1/copilot/research",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"message": "Summarize budget", "mode": "chat"},
+    )
+    assert rr.status_code == 200
+    assert "[1]" in rr.json()["answer"]
