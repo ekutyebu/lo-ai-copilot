@@ -3,7 +3,14 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
-- Future Phase D-E upgrades tracked in `implementation_plan.md`.
+- Future Phase E upgrade tracked in `implementation_plan.md`.
+
+## [3.4.0] - 2026-12-23
+### Added
+- **Phase D (MCP Server & Modular `/slash` Skills)**:
+  - Added `mcp_server.py` (Model Context Protocol JSON-RPC 2.0 server exposing `list_paragraphs`, `propose_rewrite`, `proofread_text`, and `compute_word_diff`).
+  - Added modular `/slash` skill dispatcher (`app/services/skills.py`: `/help`, `/summarize`, `/table`, `/translate`, `/theme`) wired into `/api/v1/copilot/chat`.
+  - Added `test_slash_skills_and_mcp_server_tools` in `tests/test_api.py`.
 
 ## [3.3.0] - 2026-12-23
 ### Added

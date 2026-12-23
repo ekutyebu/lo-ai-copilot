@@ -466,3 +466,38 @@ def test_word_level_diff_service_and_endpoint(client):
     assert data["added_words"] >= 1
     assert data["removed_words"] >= 1
     assert any(t["op"] == "insert" and "went" in t["text"] for t in data["tokens"])
+
+
+def test_slash_skills_and_mcp_server_tools(client):
+    import asyncio
+    import json as _json
+    import mcp_server
+
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+
+    h = c.post(
+        "/api/v1/copilot/chat",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"message": "/help", "mode": "auto"},
+    )
+    assert h.status_code == 200
+    assert "/summarize" in h.json()["content"]
+
+    tools_resp = asyncio.run(mcp_server.handle_rpc({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}))
+    tool_names = [t["name"] for t in tools_resp["result"]["tools"]]
+    assert "list_paragraphs" in tool_names
+    assert "compute_word_diff" in tool_names
+
+    diff_resp = asyncio.run(
+        mcp_server.handle_rpc(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "compute_word_diff", "arguments": {"original": "old text", "suggested": "new text"}},
+            }
+        )
+    )
+    parsed = _json.loads(diff_resp["result"]["content"][0]["text"])
+    assert parsed["added_words"] == 1
