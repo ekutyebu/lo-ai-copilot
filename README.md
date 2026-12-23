@@ -15,7 +15,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/screenshot_writer_copilot.jpg" alt="LibreOffice AI Copilot Sidebar in Writer" width="760" />
+  <img src="docs/screenshots/screenshot_writer_copilot.png" alt="LibreOffice AI Copilot Sidebar in Writer" width="760" />
 </p>
 
 ---
