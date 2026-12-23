@@ -129,3 +129,43 @@ async def chat_reply(url: str, model: str, message: str) -> str:
             return r.json()["message"]["content"]
     except (httpx.HTTPError, KeyError, ValueError) as exc:
         raise RuntimeError(f"AI unavailable: {exc}")
+
+
+async def stream_chat_events(url: str, model: str, message: str):
+    """Async generator yielding SSE-friendly dicts: step, token, done, or error."""
+    start = time.perf_counter()
+    yield {"type": "step", "step": 2, "total": 3, "label": f"Streaming from {model}"}
+
+    payload = {
+        "model": model,
+        "stream": True,
+        "messages": [
+            {
+                "role": "system",
+                "content": "You are LibreOffice AI Copilot, a helpful local document assistant. Be concise and practical.",
+            },
+            {"role": "user", "content": message},
+        ],
+    }
+    full_parts: list[str] = []
+    try:
+        async with httpx.AsyncClient(timeout=90.0) as client:
+            async with client.stream("POST", f"{url.rstrip('/')}/api/chat", json=payload) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line:
+                        continue
+                    import json as _json
+
+                    chunk = _json.loads(line)
+                    tok = chunk.get("message", {}).get("content", "")
+                    if tok:
+                        full_parts.append(tok)
+                        yield {"type": "token", "text": tok}
+                    if chunk.get("done"):
+                        break
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        yield {"type": "step", "step": 3, "total": 3, "label": "Completed"}
+        yield {"type": "done", "content": "".join(full_parts), "latency_ms": latency_ms}
+    except (httpx.HTTPError, KeyError, ValueError) as exc:
+        yield {"type": "error", "detail": f"AI unavailable: {exc}"}

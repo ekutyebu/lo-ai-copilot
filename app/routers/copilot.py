@@ -1,5 +1,7 @@
+import json
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.adapters import ollama_adapter, uno_adapter
@@ -302,6 +304,64 @@ async def copilot_chat(
     db.commit()
     db.refresh(assistant_msg)
     return assistant_msg
+
+
+@router.post("/chat/stream")
+async def copilot_chat_stream(
+    payload: ChatTurnRequest,
+    current_user: User = Depends(require_role("admin", "editor", "reviewer")),
+    db: Session = Depends(get_db),
+):
+    enforce_rate_limit(f"chat:{current_user.id}", max_requests=30, window_sec=60)
+    check_malicious_prompt(payload.message, current_user.id, payload.document_id, db)
+    check_and_consume_quota(current_user, db)
+
+    snippets = retrieve_relevant_snippets(current_user.id, payload.message, db, top_k=3)
+    rag_ctx = ""
+    if snippets:
+        rag_ctx = "\n\nRelevant workspace context:\n" + "\n".join(
+            f"- [{s['document_title']}]: {s['snippet']}" for s in snippets
+        )
+
+    db.add(
+        ChatMessage(
+            user_id=current_user.id,
+            document_id=payload.document_id,
+            role="user",
+            intent="chat",
+            content=payload.message,
+            payload_json={},
+        )
+    )
+    db.commit()
+
+    async def _event_gen():
+        yield f"data: {json.dumps({'type': 'step', 'step': 1, 'total': 3, 'label': 'Inspecting workspace context'})}\n\n"
+        final_content = ""
+        latency_ms = 0
+        async for ev in ollama_adapter.stream_chat_events(
+            settings.OLLAMA_URL, settings.OLLAMA_MODEL, payload.message + rag_ctx
+        ):
+            if ev["type"] == "done":
+                final_content = ev["content"]
+                latency_ms = ev["latency_ms"]
+                ev["rag_sources"] = [s["document_title"] for s in snippets]
+            yield f"data: {json.dumps(ev)}\n\n"
+
+        if final_content:
+            db.add(
+                ChatMessage(
+                    user_id=current_user.id,
+                    document_id=payload.document_id,
+                    role="assistant",
+                    intent="chat",
+                    content=final_content,
+                    payload_json={"latency_ms": latency_ms, "rag_sources": [s["document_title"] for s in snippets]},
+                )
+            )
+            db.commit()
+
+    return StreamingResponse(_event_gen(), media_type="text/event-stream")
 
 
 @router.post("/documents/build", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)

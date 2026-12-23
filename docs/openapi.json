@@ -1113,6 +1113,50 @@
         ]
       }
     },
+    "/api/v1/copilot/chat/stream": {
+      "post": {
+        "tags": [
+          "copilot"
+        ],
+        "summary": "Copilot Chat Stream",
+        "operationId": "copilot_chat_stream_api_v1_copilot_chat_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatTurnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/copilot/documents/build": {
       "post": {
         "tags": [

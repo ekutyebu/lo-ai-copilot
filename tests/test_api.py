@@ -10,11 +10,12 @@ from app.db import Base, get_db
 from app.main import app
 from app.models import AuditEvent, User
 from app.schemas import AISuggestionPayload
-from app.security import create_access_token, hash_password
+from app.security import _RATE_BUCKETS, create_access_token, hash_password
 
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
+    _RATE_BUCKETS.clear()
     db_path = tmp_path / "test.db"
     engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -391,3 +392,25 @@ def test_register_security_headers_quota_and_formula_block(client):
     curated = c.get("/api/v1/copilot/themes/curated")
     assert curated.status_code == 200
     assert any(t["name"] == "Obsidian Midnight" for t in curated.json())
+
+
+def test_copilot_chat_stream_sse(client, monkeypatch):
+    c, _ = client
+    tok = _login(c, "editor@test.local")
+
+    async def mock_stream(url, model, message):
+        yield {"type": "step", "step": 2, "total": 3, "label": "Streaming"}
+        yield {"type": "token", "text": "Hello "}
+        yield {"type": "token", "text": "world!"}
+        yield {"type": "step", "step": 3, "total": 3, "label": "Completed"}
+        yield {"type": "done", "content": "Hello world!", "latency_ms": 42}
+
+    monkeypatch.setattr("app.adapters.ollama_adapter.stream_chat_events", mock_stream)
+    r = c.post(
+        "/api/v1/copilot/chat/stream",
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"message": "Say hello", "mode": "chat"},
+    )
+    assert r.status_code == 200
+    assert '"type": "token", "text": "Hello "' in r.text
+    assert '"type": "done", "content": "Hello world!"' in r.text

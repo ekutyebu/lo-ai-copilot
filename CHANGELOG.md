@@ -3,7 +3,14 @@
 All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in this file.
 
 ## [Unreleased]
-- Next-gen capability roadmap comparing Antigravity, Claude, and Gemini features.
+- Future Phase B-E upgrades tracked in `implementation_plan.md`.
+
+## [3.1.0] - 2026-12-23
+### Added
+- **Phase A (Real-Time SSE Streaming & Live Step Checklists)**:
+  - Added `stream_chat_events` in `app/adapters/ollama_adapter.py` and `POST /api/v1/copilot/chat/stream` in `app/routers/copilot.py`.
+  - Added live step progress (`Step 1/3` → `3/3`) and real-time token rendering in `frontend/index.html` (`sendChatStream`).
+  - Added `test_copilot_chat_stream_sse` in `tests/test_api.py`.
 
 ## [3.0.2] - 2026-12-23
 ### Added
