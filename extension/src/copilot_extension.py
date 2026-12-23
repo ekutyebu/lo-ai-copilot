@@ -237,28 +237,93 @@ def _hex_to_int(hex_str, fallback=0x0B0C0E):
     return fallback
 
 
+def _is_dark_int(color_int):
+    r, g, b = (color_int >> 16) & 0xFF, (color_int >> 8) & 0xFF, color_int & 0xFF
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 140
+
+
+def _contrast_fg(bg_int):
+    return 0xFFFFFF if _is_dark_int(bg_int) else 0x0B0C0E
+
+
 def _apply_libreoffice_app_theme(ctx, spec):
-    """Apply whole-LibreOffice icon theme & color scheme via ConfigurationProvider."""
+    """Apply whole-LibreOffice icon theme, Appearance (Light/Dark), and ColorScheme."""
     smgr = ctx.ServiceManager
     cfg_prov = smgr.createInstanceWithContext("com.sun.star.configuration.ConfigurationProvider", ctx)
     symbol = spec.get("symbol_style")
     scheme = spec.get("color_scheme")
+    bg_pri = _hex_to_int(spec.get("bg_primary"), 0x0B0C0E)
+    bg_surf = _hex_to_int(spec.get("bg_surface"), 0x18191D)
+    txt_pri = _hex_to_int(spec.get("text_primary"), 0xECEEF2)
+    is_dark = ("dark" in str(scheme or "").lower()) or _is_dark_int(bg_pri)
 
     if symbol:
         pv = PropertyValue()
         pv.Name = "nodepath"
         pv.Value = "/org.openoffice.Office.Common/Misc"
         acc = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv,))
-        acc.setPropertyValue("SymbolStyle", str(symbol))
+        try:
+            acc.setPropertyValue("SymbolStyle", str(symbol))
+        except Exception:
+            acc.setPropertyValue("SymbolStyle", "colibre_dark" if is_dark else "colibre")
         acc.commitChanges()
 
-    if scheme:
+    try:
+        pv_app = PropertyValue()
+        pv_app.Name = "nodepath"
+        pv_app.Value = "/org.openoffice.Office.Common/Appearance"
+        acc_app = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv_app,))
+        acc_app.setPropertyValue("ApplicationAppearance", 2 if is_dark else 1)
+        acc_app.setPropertyValue("UseOnlyWhiteDocBackground", not is_dark and bg_surf == 0xFFFFFF)
+        acc_app.commitChanges()
+    except Exception:
+        pass
+
+    target_scheme = str(scheme or ("LibreOffice Dark" if is_dark else "LibreOffice"))
+    try:
         pv2 = PropertyValue()
         pv2.Name = "nodepath"
         pv2.Value = "/org.openoffice.Office.UI/ColorScheme"
         acc2 = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv2,))
-        acc2.setPropertyValue("CurrentColorScheme", str(scheme))
+        acc2.setPropertyValue("CurrentColorScheme", target_scheme)
+        schemes = acc2.getByName("ColorSchemes")
+        if schemes.hasByName(target_scheme):
+            sc = schemes.getByName(target_scheme)
+            for node_name, col_val in (("AppBackground", bg_pri), ("DocColor", bg_surf), ("FontColor", txt_pri)):
+                if sc.hasByName(node_name):
+                    sc.getByName(node_name).setPropertyValue("Color", int(col_val))
         acc2.commitChanges()
+    except Exception:
+        pass
+
+
+def _reset_libreoffice_default(ctx):
+    """Revert LibreOffice Appearance, SymbolStyle, and ColorScheme to System/Default."""
+    smgr = ctx.ServiceManager
+    cfg_prov = smgr.createInstanceWithContext("com.sun.star.configuration.ConfigurationProvider", ctx)
+    for nodepath, props in (
+        ("/org.openoffice.Office.Common/Misc", {"SymbolStyle": "colibre"}),
+        ("/org.openoffice.Office.Common/Appearance", {"ApplicationAppearance": 0, "UseOnlyWhiteDocBackground": True}),
+        ("/org.openoffice.Office.UI/ColorScheme", {"CurrentColorScheme": "LibreOffice"}),
+    ):
+        try:
+            pv = PropertyValue()
+            pv.Name = "nodepath"
+            pv.Value = nodepath
+            acc = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationUpdateAccess", (pv,))
+            for k, v in props.items():
+                acc.setPropertyValue(k, v)
+            acc.commitChanges()
+        except Exception:
+            pass
+    cfg = _load_cfg()
+    cfg["active_theme"] = None
+    _save_cfg(cfg)
+    for cb in list(_THEME_LISTENERS):
+        try:
+            cb(DEFAULT_THEMES[0])
+        except Exception:
+            pass
 
 
 def _apply_unified_theme(ctx, spec):
@@ -629,10 +694,11 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             b_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlEditModel", ctx)
             b_model.MultiLine = True
             b_model.ReadOnly = True
-            b_model.Border = 1
+            b_model.Border = 2
             t = self._active_theme
-            b_model.BackgroundColor = _hex_to_int(t.get("primary_color"), 0x172554) if is_user else _hex_to_int(t.get("bg_surface"), 0x18191D)
-            b_model.TextColor = 0xFFFFFF if is_user else _hex_to_int(t.get("text_primary"), 0xECEEF2)
+            pri_c = _hex_to_int(t.get("primary_color"), 0x172554)
+            b_model.BackgroundColor = pri_c if is_user else _hex_to_int(t.get("bg_surface"), 0x18191D)
+            b_model.TextColor = _contrast_fg(pri_c) if is_user else _hex_to_int(t.get("text_primary"), 0xECEEF2)
             b_model.Text = text
             b_ctrl.setModel(b_model)
             self._bubble_idx += 1
@@ -644,7 +710,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
         btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
         btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
-        txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
+        txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
         btn_send = make_ctrl("Button", "btnSend", w - 78, h - 88, 70, 68, {"Label": "↑ Send", "DefaultButton": True, "BackgroundColor": 0xFFFFFF, "TextColor": 0x0B0C0E})
 
         def on_resize(nw, nh):
@@ -679,17 +745,17 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 chip.getModel().BackgroundColor = bg_surf
                 chip.getModel().TextColor = pri_c
             btn_approve.getModel().BackgroundColor = acc_c
-            btn_approve.getModel().TextColor = 0xFFFFFF
+            btn_approve.getModel().TextColor = _contrast_fg(acc_c)
             btn_reject.getModel().BackgroundColor = border_c
             btn_reject.getModel().TextColor = txt_pri
             txt_in.getModel().BackgroundColor = bg_surf
             txt_in.getModel().TextColor = txt_pri
             btn_send.getModel().BackgroundColor = pri_c
-            btn_send.getModel().TextColor = 0xFFFFFF
+            btn_send.getModel().TextColor = _contrast_fg(pri_c)
             for b_ctrl, is_user, _, _ in self._bubbles:
                 bm = b_ctrl.getModel()
                 bm.BackgroundColor = pri_c if is_user else bg_surf
-                bm.TextColor = 0xFFFFFF if is_user else txt_pri
+                bm.TextColor = _contrast_fg(pri_c) if is_user else txt_pri
 
         _THEME_LISTENERS.append(_apply_panel_theme)
         _apply_panel_theme(self._active_theme)
@@ -1027,13 +1093,15 @@ class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
 
         lbl_title = make_ctrl("FixedText", "lblTitle", 8, 8, w - 16, 18, {"Label": "✦ Copilot Theme Studio (1-Click Sync)", "TextColor": 0xECEEF2})
         lbl_sub = make_ctrl("FixedText", "lblSub", 8, 28, w - 16, 16, {"Label": "Default & User-Generated Themes", "TextColor": 0x8B8F99})
-        lst_themes = make_ctrl("ListBox", "lstThemes", 8, 48, w - 16, 150, {"Dropdown": False, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2})
-        txt_preview = make_ctrl("Edit", "txtPreview", 8, 206, w - 16, 86, {"MultiLine": True, "ReadOnly": True, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": "Select a theme to preview..."})
+        lst_themes = make_ctrl("ListBox", "lstThemes", 8, 48, w - 16, 150, {"Dropdown": False, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2})
+        txt_preview = make_ctrl("Edit", "txtPreview", 8, 206, w - 16, 86, {"MultiLine": True, "ReadOnly": True, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": "Select a theme to preview..."})
         btn_apply = make_ctrl("Button", "btnApply", 8, 298, w - 16, 30, {"Label": "✦ Apply to Copilot + LibreOffice (1 Click)", "BackgroundColor": 0x22C55E, "TextColor": 0xFFFFFF})
-        btn_refresh = make_ctrl("Button", "btnRefresh", 8, 334, w - 16, 24, {"Label": "↻ Refresh Default & User Themes", "BackgroundColor": 0x27282E, "TextColor": 0xECEEF2})
+        half_w = max(110, (w - 22) // 2)
+        btn_refresh = make_ctrl("Button", "btnRefresh", 8, 334, half_w, 24, {"Label": "↻ Refresh", "BackgroundColor": 0x27282E, "TextColor": 0xECEEF2})
+        btn_reset = make_ctrl("Button", "btnReset", 14 + half_w, 334, half_w, 24, {"Label": "↺ Reset Default", "BackgroundColor": 0x27282E, "TextColor": 0xECEEF2})
 
         lbl_gen = make_ctrl("FixedText", "lblGen", 8, 368, w - 16, 16, {"Label": "Generate New Theme with AI:", "TextColor": 0xECEEF2})
-        txt_prompt = make_ctrl("Edit", "txtPrompt", 8, 388, w - 16, 44, {"MultiLine": True, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
+        txt_prompt = make_ctrl("Edit", "txtPrompt", 8, 388, w - 16, 44, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
         btn_gen = make_ctrl("Button", "btnGen", 8, 438, w - 16, 28, {"Label": "✨ Generate, Save & Select Theme", "BackgroundColor": 0x3B82F6, "TextColor": 0xFFFFFF})
         lbl_status = make_ctrl("FixedText", "lblThemeStatus", 8, 472, w - 16, 32, {"Label": "Ready.", "MultiLine": True, "TextColor": 0x8B8F99})
 
@@ -1055,11 +1123,13 @@ class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
                 ctrl.getModel().BackgroundColor = bg_surf
                 ctrl.getModel().TextColor = txt_pri
             btn_apply.getModel().BackgroundColor = acc_c
-            btn_apply.getModel().TextColor = 0xFFFFFF
+            btn_apply.getModel().TextColor = _contrast_fg(acc_c)
             btn_refresh.getModel().BackgroundColor = border_c
             btn_refresh.getModel().TextColor = txt_pri
+            btn_reset.getModel().BackgroundColor = border_c
+            btn_reset.getModel().TextColor = txt_pri
             btn_gen.getModel().BackgroundColor = pri_c
-            btn_gen.getModel().TextColor = 0xFFFFFF
+            btn_gen.getModel().TextColor = _contrast_fg(pri_c)
 
         _THEME_LISTENERS.append(_apply_theme_panel_colors)
         cfg0 = _load_cfg()
@@ -1206,20 +1276,28 @@ class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
             except Exception as exc:
                 lbl_status.setText(f"⚠ Generate error: {str(exc)[:80]}")
 
+        def _on_reset_clicked():
+            _reset_libreoffice_default(ctx)
+            lbl_status.setText("✓ Reverted LibreOffice to System/Default theme.")
+
         def on_resize(nw, nh):
             nw, nh = max(250, nw), max(460, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
+            hw = max(110, (nw - 22) // 2)
             for ctrl, y, ch in (
                 (lbl_title, 8, 18), (lbl_sub, 28, 16), (lst_themes, 48, 150),
-                (txt_preview, 206, 86), (btn_apply, 298, 30), (btn_refresh, 334, 24),
+                (txt_preview, 206, 86), (btn_apply, 298, 30),
                 (lbl_gen, 368, 16), (txt_prompt, 388, 44), (btn_gen, 438, 28), (lbl_status, 472, 36),
             ):
                 ctrl.setPosSize(8, y, nw - 16, ch, 15)
+            btn_refresh.setPosSize(8, 334, hw, 24, 15)
+            btn_reset.setPosSize(14 + hw, 334, hw, 24, 15)
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
         lst_themes.addItemListener(_ItemListener(_update_preview))
         btn_apply.addActionListener(_ClickListener(_on_apply_clicked))
         btn_refresh.addActionListener(_ClickListener(lambda: _load_themes()))
+        btn_reset.addActionListener(_ClickListener(_on_reset_clicked))
         btn_gen.addActionListener(_ClickListener(_on_generate_clicked))
         _load_themes()
 

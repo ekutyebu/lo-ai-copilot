@@ -4,6 +4,11 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-23
+### Changed
+- Upgraded `_apply_libreoffice_app_theme` for LibreOffice 26.8 (`ApplicationAppearance`, `UseOnlyWhiteDocBackground`, `SymbolStyle` fallback, and custom `AppBackground`/`DocColor`/`FontColor` in `ColorSchemes`).
+- Polished `CopilotPanel` and `CopilotThemePanel` with flat `Border = 2` square styling, auto-contrast button/bubble text (`_contrast_fg`), and a 1-click `↺ Reset Default` button (`_reset_libreoffice_default`).
+
 ## [3.6.0] - 2026-12-23
 ### Added
 - **Copilot Theme Sidebar Tab (`CopilotThemeDeck` / `CopilotThemePanel`)**: Dedicated LibreOffice Sidebar tab & menu entry (`Copilot Theme Gallery`) listing all built-in default themes and user-generated themes, plus an in-tab AI theme generator.
