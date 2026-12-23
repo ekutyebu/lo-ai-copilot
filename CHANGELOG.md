@@ -4,6 +4,12 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-23
+### Added & Changed
+- **Redesigned Copilot Sidebar UI**: Matches the sleek midnight/daylight screenshot layout with borderless chat bubbles (`#1E2430` assistant, `#1D63D8` user), clean single-line header (`✦ AI Copilot`, `History`, `⚙`), teal `🛡 Grant Permission & Apply` button (`#1E4D5C`), and clean `➤` send bar.
+- **OS Light/Dark Auto-Detection (`_detect_system_dark_mode`)**: Automatically picks **Copilot Midnight (Default Dark)** or **Copilot Daylight (Default Light)** matching Windows/Ubuntu/LibreOffice system mode, plus built-in **Ubuntu Yaru Dark** & **Ubuntu Yaru Light** themes.
+- **First-Install Theme Manager Onboarding (`_show_theme_onboarding_dialog`)**: Prompts on first install whether to use AI Copilot as your LibreOffice Theme Manager and apply the system-matched default theme.
+
 ## [3.7.0] - 2026-12-23
 ### Added
 - **First-Install & Post-Update Release Notes Dialog**: Automatically displays `What's New` + quick-start guide once after first installation or any extension update (`last_seen_version` in `~/.lo_ai_copilot_config.json`), plus **AI Copilot -> Release Notes & User Guide** menu entry.

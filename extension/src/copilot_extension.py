@@ -7,6 +7,8 @@
 import json
 import pathlib
 import re
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -30,51 +32,78 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.7.0"
+EXTENSION_VERSION = "3.8.0"
 
 RELEASE_NOTES_TEXT = (
-    "LibreOffice AI Copilot v3.7.0 (by 2BigDev)\n"
+    "LibreOffice AI Copilot v3.8.0 (by 2BigDev)\n"
     "=========================================\n\n"
-    "WHAT'S NEW IN v3.7.0:\n"
-    "• First-Install & Post-Update Release Notes: Shows automatically once on first install or after every update.\n"
-    "• Copilot Theme Tab: 1-click unified theming for BOTH Copilot and LibreOffice 26.8+ (Appearance, Icons & ColorSchemes), plus built-in & AI-generated themes.\n"
-    "• Same-Window Proposals: 'Grant Permission & Apply' inserts titles, headings, lists & tables directly into your active Writer document.\n"
-    "• Non-Freezing Loaders: Animated progress bar & live thinking spinner.\n"
-    "• Edit & Retry: Edit or re-run your last prompt right under your message bubble.\n\n"
+    "WHAT'S NEW IN v3.8.0:\n"
+    "• Redesigned Copilot UI: Sleek borderless chat bubbles, clean header, teal Grant Permission & Apply button, and system-synced Light/Dark mode.\n"
+    "• Ubuntu OS & System Theme Sync: Automatically follows your OS Light or Dark mode by default, plus Ubuntu Yaru Dark & Light themes.\n"
+    "• Theme Manager Setup: Choose on first install whether Copilot manages your LibreOffice theme.\n"
+    "• Same-Window Proposals, Non-Freezing Loaders, & Under-Bubble Edit/Retry.\n\n"
     "HOW TO USE THIS EXTENSION:\n"
-    "1. Open the Sidebar (Ctrl+F5) and click the 'AI Copilot' or 'Copilot Theme' icon.\n"
-    "2. Sign in or create an account when prompted (stored securely as JWT).\n"
-    "3. Type a prompt (or click '+ Proposal' / 'Dark LO' / 'Proofread') and press '↑ Send'.\n"
-    "4. Review the AI proposal and click '✓ Grant Permission & Apply' to apply it safely."
+    "1. Open the Sidebar (Ctrl+F5) and click 'AI Copilot' or 'Copilot Theme'.\n"
+    "2. Sign in or create an account when prompted.\n"
+    "3. Type a prompt in 'Ask AI Copilot...' and press '➤'.\n"
+    "4. Click '🛡 Grant Permission & Apply' to insert or apply safely."
 )
 
 DEFAULT_THEMES = [
     {
-        "name": "Obsidian Midnight",
-        "description": "Antigravity-inspired deep obsidian dark workspace with electric blue accents",
-        "bg_primary": "#0B0C0E",
-        "bg_surface": "#18191D",
-        "border_color": "#27282E",
+        "name": "Copilot Midnight (Default Dark)",
+        "description": "Sleek deep-slate dark UI with vibrant blue bubbles and teal apply accents",
+        "bg_primary": "#0F131A",
+        "bg_surface": "#1E2430",
+        "border_color": "#2D3545",
         "text_primary": "#ECEEF2",
-        "text_muted": "#8B8F99",
-        "primary_color": "#3B82F6",
-        "accent_color": "#22C55E",
+        "text_muted": "#8B95A7",
+        "primary_color": "#1D63D8",
+        "accent_color": "#1E4D5C",
         "symbol_style": "colibre_dark",
         "color_scheme": "LibreOffice Dark",
         "source": "Default",
     },
     {
-        "name": "Nordic Slate",
-        "description": "Cool slate dark theme with crisp cyan highlights",
-        "bg_primary": "#111827",
-        "bg_surface": "#1F2937",
-        "border_color": "#374151",
-        "text_primary": "#F3F4F6",
-        "text_muted": "#9CA3AF",
-        "primary_color": "#06B6D4",
-        "accent_color": "#10B981",
+        "name": "Copilot Daylight (Default Light)",
+        "description": "Crisp daylight workspace matching the Copilot UI in light mode",
+        "bg_primary": "#F5F7FA",
+        "bg_surface": "#FFFFFF",
+        "border_color": "#D8E0EB",
+        "text_primary": "#111827",
+        "text_muted": "#6B7280",
+        "primary_color": "#1D63D8",
+        "accent_color": "#0F766E",
+        "symbol_style": "colibre",
+        "color_scheme": "LibreOffice",
+        "source": "Default",
+    },
+    {
+        "name": "Ubuntu Yaru Dark",
+        "description": "Ubuntu OS Yaru dark theme with signature Ubuntu orange & aubergine accents",
+        "bg_primary": "#2C2C2C",
+        "bg_surface": "#383838",
+        "border_color": "#4A4A4A",
+        "text_primary": "#F7F7F7",
+        "text_muted": "#AEA79F",
+        "primary_color": "#E95420",
+        "accent_color": "#77216F",
         "symbol_style": "breeze_dark",
         "color_scheme": "LibreOffice Dark",
+        "source": "Default",
+    },
+    {
+        "name": "Ubuntu Yaru Light",
+        "description": "Ubuntu OS Yaru light theme with clean warm surfaces and orange accents",
+        "bg_primary": "#F7F7F7",
+        "bg_surface": "#FFFFFF",
+        "border_color": "#DFDCD8",
+        "text_primary": "#2C2C2C",
+        "text_muted": "#6E6B68",
+        "primary_color": "#E95420",
+        "accent_color": "#77216F",
+        "symbol_style": "breeze",
+        "color_scheme": "LibreOffice",
         "source": "Default",
     },
     {
@@ -88,34 +117,6 @@ DEFAULT_THEMES = [
         "primary_color": "#1E3A8A",
         "accent_color": "#0EA5E9",
         "symbol_style": "colibre",
-        "color_scheme": "LibreOffice",
-        "source": "Default",
-    },
-    {
-        "name": "Emerald Forest",
-        "description": "Deep forest dark theme with emerald green accents",
-        "bg_primary": "#07130F",
-        "bg_surface": "#0F241D",
-        "border_color": "#1D3B30",
-        "text_primary": "#ECFDF5",
-        "text_muted": "#6EE7B7",
-        "primary_color": "#10B981",
-        "accent_color": "#34D399",
-        "symbol_style": "breeze_dark",
-        "color_scheme": "LibreOffice Dark",
-        "source": "Default",
-    },
-    {
-        "name": "Sunset Amber",
-        "description": "Warm daylight studio theme with crisp amber & terracotta accents",
-        "bg_primary": "#FFFBEB",
-        "bg_surface": "#FFFFFF",
-        "border_color": "#FDE68A",
-        "text_primary": "#1C1917",
-        "text_muted": "#78716C",
-        "primary_color": "#D97706",
-        "accent_color": "#EA580C",
-        "symbol_style": "sukapura",
         "color_scheme": "LibreOffice",
         "source": "Default",
     },
@@ -146,6 +147,8 @@ DEFAULT_CONFIG = {
     "active_theme": None,
     "custom_themes": [],
     "last_seen_version": "",
+    "theme_onboarding_done": False,
+    "theme_manager_enabled": True,
 }
 
 
@@ -266,6 +269,52 @@ def _contrast_fg(bg_int):
     return 0xFFFFFF if _is_dark_int(bg_int) else 0x0B0C0E
 
 
+def _detect_system_dark_mode(ctx=None):
+    """Detect OS Light/Dark mode on Windows, Ubuntu/Linux, and LibreOffice."""
+    if sys.platform == "win32":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as k:
+                val, _ = winreg.QueryValueEx(k, "AppsUseLightTheme")
+                return int(val) == 0
+        except Exception:
+            pass
+    elif sys.platform.startswith("linux"):
+        for cmd in (
+            ["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
+            ["gsettings", "get", "org.gnome.desktop.interface", "gtk-theme"],
+        ):
+            try:
+                out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=1).decode("utf-8", errors="ignore").lower()
+                if "dark" in out:
+                    return True
+                if "light" in out:
+                    return False
+            except Exception:
+                pass
+    if ctx is not None:
+        try:
+            smgr = ctx.ServiceManager
+            cfg_prov = smgr.createInstanceWithContext("com.sun.star.configuration.ConfigurationProvider", ctx)
+            pv = PropertyValue()
+            pv.Name = "nodepath"
+            pv.Value = "/org.openoffice.Office.Common/Appearance"
+            acc = cfg_prov.createInstanceWithArguments("com.sun.star.configuration.ConfigurationReadAccess", (pv,))
+            app_val = int(acc.getByName("ApplicationAppearance"))
+            if app_val == 2:
+                return True
+            if app_val == 1:
+                return False
+        except Exception:
+            pass
+    return True
+
+
+def _get_default_theme(ctx=None):
+    """Return Copilot Midnight (Dark) or Copilot Daylight (Light) matching the OS mode."""
+    return dict(DEFAULT_THEMES[0] if _detect_system_dark_mode(ctx) else DEFAULT_THEMES[1])
+
+
 def _apply_libreoffice_app_theme(ctx, spec):
     """Apply whole-LibreOffice icon theme, Appearance (Light/Dark), and ColorScheme."""
     smgr = ctx.ServiceManager
@@ -341,7 +390,7 @@ def _reset_libreoffice_default(ctx):
     _save_cfg(cfg)
     for cb in list(_THEME_LISTENERS):
         try:
-            cb(DEFAULT_THEMES[0])
+            cb(_get_default_theme(ctx))
         except Exception:
             pass
 
@@ -407,15 +456,73 @@ def _show_release_notes_dialog(ctx, frame, is_first_install=False):
     dlg.dispose()
 
 
+def _show_theme_onboarding_dialog(ctx, frame):
+    """First-install prompt asking to use Copilot as Theme Manager & apply default theme."""
+    is_dark = _detect_system_dark_mode(ctx)
+    mode_lbl = "Dark Mode" if is_dark else "Light Mode"
+    def_theme = _get_default_theme(ctx)
+    smgr = ctx.ServiceManager
+    dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", ctx)
+    dlg_model.Width = 264
+    dlg_model.Height = 142
+    dlg_model.Title = "AI Copilot — Theme Manager Setup"
+
+    _add_ctrl(
+        dlg_model,
+        "FixedText",
+        "lblAsk",
+        10,
+        10,
+        244,
+        54,
+        {
+            "MultiLine": True,
+            "Label": (
+                f"Detected System Theme: {mode_lbl}\n\n"
+                "Would you like to use AI Copilot as your LibreOffice Theme Manager "
+                f"and apply the default '{def_theme['name']}' theme now?"
+            ),
+        },
+    )
+    _add_ctrl(dlg_model, "Button", "btnYes", 10, 74, 244, 20, {"Label": f"✓ Yes, Enable & Apply {def_theme['name']}", "DefaultButton": True})
+    _add_ctrl(dlg_model, "Button", "btnCopilotOnly", 10, 100, 148, 18, {"Label": "Copilot UI Only (Keep LO Theme)"})
+    _add_ctrl(dlg_model, "Button", "btnSkip", 166, 100, 88, 18, {"Label": "Skip"})
+
+    dlg = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", ctx)
+    dlg.setModel(dlg_model)
+    toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", ctx)
+    dlg.createPeer(toolkit, frame.getContainerWindow() if frame else None)
+
+    def _finish(enable_mgr, apply_now):
+        c = _load_cfg()
+        c["theme_onboarding_done"] = True
+        c["theme_manager_enabled"] = enable_mgr
+        _save_cfg(c)
+        dlg.endExecute()
+        if apply_now:
+            _apply_unified_theme(ctx, def_theme)
+
+    dlg.getControl("btnYes").addActionListener(_ClickListener(lambda: _finish(True, True)))
+    dlg.getControl("btnCopilotOnly").addActionListener(_ClickListener(lambda: _finish(False, False)))
+    dlg.getControl("btnSkip").addActionListener(_ClickListener(lambda: _finish(False, False)))
+    dlg.execute()
+    dlg.dispose()
+
+
 def _maybe_show_release_notes(ctx, frame):
     """Show release notes ONLY on first-ever install or after an extension update."""
     cfg = _load_cfg()
     prev = str(cfg.get("last_seen_version") or "").strip()
-    if prev == EXTENSION_VERSION:
+    need_notes = prev != EXTENSION_VERSION
+    need_theme_ask = not bool(cfg.get("theme_onboarding_done"))
+    if not need_notes and not need_theme_ask:
         return
-    cfg["last_seen_version"] = EXTENSION_VERSION
-    _save_cfg(cfg)
-    _show_release_notes_dialog(ctx, frame, is_first_install=(not prev))
+    if need_notes:
+        cfg["last_seen_version"] = EXTENSION_VERSION
+        _save_cfg(cfg)
+        _show_release_notes_dialog(ctx, frame, is_first_install=(not prev))
+    if need_theme_ask:
+        _show_theme_onboarding_dialog(ctx, frame)
 
 
 def _open_auth_dialog(ctx, frame):
@@ -712,19 +819,17 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             return c
 
         cfg = _load_cfg()
-        acct_txt = cfg["email"] if cfg.get("jwt_token") else "Sign in required"
-        lbl_status = make_ctrl("FixedText", "lblStatus", 8, 8, w - 16, 18, {"Label": f"✦ {cfg['ollama_model']} • {acct_txt}", "TextColor": 0xECEEF2})
-        cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 30, 120, 24, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "app_theme", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,), "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2})
-        btn_hist = make_ctrl("Button", "btnHist", 134, 30, 68, 24, {"Label": "History", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
-        btn_cfg = make_ctrl("Button", "btnCfg", 208, 30, 68, 24, {"Label": "Settings", "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
+        lbl_status = make_ctrl("FixedText", "lblStatus", 8, 10, w - 114, 18, {"Label": "✦ AI Copilot", "TextColor": 0xECEEF2})
+        btn_hist = make_ctrl("Button", "btnHist", w - 102, 6, 58, 22, {"Label": "History", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        btn_cfg = make_ctrl("Button", "btnCfg", w - 40, 6, 32, 22, {"Label": "⚙", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
 
-        btn_doc = make_ctrl("Button", "btnChipDoc", 8, 60, 86, 24, {"Label": "+ Proposal", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
-        btn_theme = make_ctrl("Button", "btnChipTheme", 100, 60, 84, 24, {"Label": "Dark LO", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
-        btn_proof = make_ctrl("Button", "btnChipProof", 190, 60, 86, 24, {"Label": "Proofread", "BackgroundColor": 0x18191D, "TextColor": 0x93C5FD})
+        cmb_mode = make_ctrl("ListBox", "cmbMode", 8, 34, 96, 22, {"Dropdown": True, "StringItemList": ("auto", "edit_doc", "app_theme", "generate_doc", "create_theme", "chat"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        btn_doc = make_ctrl("Button", "btnChipDoc", 110, 34, 80, 22, {"Label": "+ Proposal", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
+        btn_proof = make_ctrl("Button", "btnChipProof", 196, 34, 80, 22, {"Label": "Proofread", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
 
         self._bubbles = []
         self._bubble_idx = 0
-        self._active_theme = dict(DEFAULT_THEMES[0])
+        self._active_theme = _get_default_theme(ctx)
         if isinstance(cfg.get("active_theme"), dict):
             self._active_theme.update(cfg["active_theme"])
 
@@ -737,7 +842,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             cur_ps = cont.getPosSize()
             cw = max(240, cur_ps.Width or w)
             ch = max(380, cur_ps.Height or h)
-            top_y, bot_y = 92, ch - 134
+            top_y, bot_y = 66, ch - 122
             avail_h = max(120, bot_y - top_y)
             visible, used_h = [], 0
             seen_user = False
@@ -783,10 +888,10 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             b_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlEditModel", ctx)
             b_model.MultiLine = True
             b_model.ReadOnly = True
-            b_model.Border = 2
+            b_model.Border = 0
             t = self._active_theme
-            pri_c = _hex_to_int(t.get("primary_color"), 0x172554)
-            b_model.BackgroundColor = pri_c if is_user else _hex_to_int(t.get("bg_surface"), 0x18191D)
+            pri_c = _hex_to_int(t.get("primary_color"), 0x1D63D8)
+            b_model.BackgroundColor = pri_c if is_user else _hex_to_int(t.get("bg_surface"), 0x1E2430)
             b_model.TextColor = _contrast_fg(pri_c) if is_user else _hex_to_int(t.get("text_primary"), 0xECEEF2)
             b_model.Text = text
             b_ctrl.setModel(b_model)
@@ -810,24 +915,27 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             self._bubbles[idx] = (b_ctrl, is_user, new_text, bh)
             _layout_bubbles()
 
-        _add_bubble("assistant", "✦ LibreOffice AI Copilot by 2BigDev\nMax Security • Account Auth • Human Approval\nAsk to edit Writer/Calc/Impress or change LibreOffice's whole theme.")
+        _add_bubble("assistant", "✦ Ask me to draft, review, or edit your document — or switch themes in Copilot Theme.")
 
-        prg_load = make_ctrl("ProgressBar", "prgLoad", 8, h - 130, w - 16, 4, {"ProgressValueMin": 0, "ProgressValueMax": 100, "ProgressValue": 0})
+        prg_load = make_ctrl("ProgressBar", "prgLoad", 8, h - 118, w - 16, 4, {"ProgressValueMin": 0, "ProgressValueMax": 100, "ProgressValue": 0})
         prg_load.setVisible(False)
-        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 124, 184, 28, {"Label": "✓ Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x166534, "TextColor": 0xFFFFFF})
-        btn_reject = make_ctrl("Button", "btnReject", 198, h - 124, 78, 28, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E1F24, "TextColor": 0xECEEF2})
-        txt_in = make_ctrl("Edit", "txtInput", 8, h - 88, w - 92, 68, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x18191D, "TextColor": 0xECEEF2, "Text": ""})
-        btn_send = make_ctrl("Button", "btnSend", w - 78, h - 88, 70, 68, {"Label": "↑ Send", "DefaultButton": True, "BackgroundColor": 0xFFFFFF, "TextColor": 0x0B0C0E})
+        btn_approve = make_ctrl("Button", "btnApprove", 8, h - 112, 184, 26, {"Label": "🛡 Grant Permission & Apply", "Enabled": False, "BackgroundColor": 0x1E4D5C, "TextColor": 0xFFFFFF})
+        btn_reject = make_ctrl("Button", "btnReject", 198, h - 112, 78, 26, {"Label": "Dismiss", "Enabled": False, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        txt_in = make_ctrl("Edit", "txtInput", 8, h - 78, w - 58, 62, {"MultiLine": True, "Border": 2, "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2, "Text": ""})
+        btn_send = make_ctrl("Button", "btnSend", w - 46, h - 78, 38, 62, {"Label": "➤", "DefaultButton": True, "BackgroundColor": 0x1D63D8, "TextColor": 0xFFFFFF})
 
         def on_resize(nw, nh):
             nw, nh = max(260, nw), max(380, nh)
             cont.setPosSize(0, 0, nw, nh, 15)
-            prg_load.setPosSize(8, nh - 130, nw - 16, 4, 15)
+            lbl_status.setPosSize(8, 10, max(100, nw - 114), 18, 15)
+            btn_hist.setPosSize(nw - 102, 6, 58, 22, 15)
+            btn_cfg.setPosSize(nw - 40, 6, 32, 22, 15)
+            prg_load.setPosSize(8, nh - 118, nw - 16, 4, 15)
             w_app = max(140, nw - 102)
-            btn_approve.setPosSize(8, nh - 124, w_app, 28, 15)
-            btn_reject.setPosSize(14 + w_app, nh - 124, 78, 28, 15)
-            txt_in.setPosSize(8, nh - 88, nw - 92, 68, 15)
-            btn_send.setPosSize(nw - 78, nh - 88, 70, 68, 15)
+            btn_approve.setPosSize(8, nh - 112, w_app, 26, 15)
+            btn_reject.setPosSize(14 + w_app, nh - 112, 78, 26, 15)
+            txt_in.setPosSize(8, nh - 78, nw - 58, 62, 15)
+            btn_send.setPosSize(nw - 46, nh - 78, 38, 62, 15)
             _layout_bubbles()
 
         parent_win.addWindowListener(_ResizeListener(on_resize))
@@ -849,7 +957,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             btn_hist.getModel().TextColor = txt_pri
             btn_cfg.getModel().BackgroundColor = border_c
             btn_cfg.getModel().TextColor = txt_pri
-            for chip in (btn_doc, btn_theme, btn_proof):
+            for chip in (btn_doc, btn_proof):
                 chip.getModel().BackgroundColor = bg_surf
                 chip.getModel().TextColor = pri_c
             btn_approve.getModel().BackgroundColor = acc_c
@@ -963,7 +1071,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             if override_msg is None:
                 txt_in.setText("")
             c = _load_cfg()
-            lbl_status.setText(f"✦ {c['ollama_model']} • {c['email']}")
+            lbl_status.setText("✦ AI Copilot")
             mode = cmb_mode.getSelectedItem() or "auto"
             self._last_user_msg = msg
             self._last_user_mode = mode
@@ -1079,7 +1187,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     stop_ev.set()
                     try:
                         prg_load.setVisible(False)
-                        btn_send.setLabel("↑ Send")
+                        btn_send.setLabel("➤")
                         btn_send.setEnable(True)
                         btn_retry.setEnable(bool(self._last_user_msg))
                     except Exception:
@@ -1233,7 +1341,6 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         btn_hist.addActionListener(_ClickListener(on_history))
         btn_cfg.addActionListener(_ClickListener(on_cfg))
         btn_doc.addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
-        btn_theme.addActionListener(_ClickListener(lambda: txt_in.setText("Switch LibreOffice to LibreOffice Dark theme with colibre_dark icons")))
         btn_proof.addActionListener(_ClickListener(on_proof))
         threading.Thread(target=lambda: (time.sleep(0.4), _maybe_show_release_notes(ctx, frame)), daemon=True).start()
 
@@ -1359,7 +1466,7 @@ class CopilotThemePanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel):
         if isinstance(cfg0.get("active_theme"), dict):
             _apply_theme_panel_colors(cfg0["active_theme"])
         else:
-            _apply_theme_panel_colors(DEFAULT_THEMES[0])
+            _apply_theme_panel_colors(_get_default_theme(ctx))
 
         def _update_preview():
             idx = lst_themes.getSelectedItemPos()
