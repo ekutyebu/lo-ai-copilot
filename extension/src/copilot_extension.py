@@ -936,6 +936,54 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             except Exception as exc:
                 _add_bubble("assistant", f"⚠ ERROR: {exc}")
 
+        def _insert_plan_into_active_writer(doc, plan):
+            from com.sun.star.text.ControlCharacter import PARAGRAPH_BREAK
+            text_obj = doc.Text
+            cursor = text_obj.createTextCursor()
+            cursor.gotoEnd(False)
+            if text_obj.String.strip():
+                text_obj.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+
+            def _write_para(content, style=None):
+                cursor.gotoEnd(False)
+                if style:
+                    try:
+                        cursor.ParaStyleName = style
+                    except Exception:
+                        pass
+                text_obj.insertString(cursor, str(content), False)
+                text_obj.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+
+            if plan.get("title"):
+                _write_para(plan["title"], "Title")
+
+            for blk in plan.get("blocks", []):
+                btype = blk.get("type", "paragraph")
+                if btype == "heading_1":
+                    _write_para(blk.get("text", ""), "Heading 1")
+                elif btype == "heading_2":
+                    _write_para(blk.get("text", ""), "Heading 2")
+                elif btype == "bullet_list":
+                    for item in blk.get("items", []):
+                        _write_para(f"• {item}", "Standard")
+                elif btype == "table":
+                    rows = blk.get("rows") or []
+                    if rows:
+                        n_rows = len(rows)
+                        n_cols = max(1, max(len(r) for r in rows))
+                        tbl = doc.createInstance("com.sun.star.text.TextTable")
+                        tbl.initialize(n_rows, n_cols)
+                        cursor.gotoEnd(False)
+                        text_obj.insertTextContent(cursor, tbl, False)
+                        for r_i, row in enumerate(rows):
+                            for c_i in range(min(n_cols, len(row))):
+                                col_letter = chr(ord("A") + c_i) if c_i < 26 else f"A{chr(ord('A') + c_i - 26)}"
+                                tbl.getCellByName(f"{col_letter}{r_i + 1}").setString(str(row[c_i]))
+                        cursor.gotoEnd(False)
+                        text_obj.insertControlCharacter(cursor, PARAGRAPH_BREAK, False)
+                else:
+                    _write_para(blk.get("text", ""), "Standard")
+
         def on_approve():
             c = _load_cfg()
             try:
@@ -952,10 +1000,16 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 elif self._last_plan:
                     doc_res = _http_json(f"{base}/api/v1/copilot/documents/build", self._last_plan, method="POST", token=tok)
                     file_path = doc_res["versions"][0]["file_path"]
-                    _add_bubble("assistant", f"✓ Built '{doc_res['title']}' (v1.odt)")
+                    ctrl = frame.getController() if frame else None
+                    active_doc = ctrl.getModel() if ctrl else None
+                    if active_doc and active_doc.supportsService("com.sun.star.text.TextDocument"):
+                        _insert_plan_into_active_writer(active_doc, self._last_plan)
+                        _add_bubble("assistant", f"✓ Inserted '{doc_res['title']}' into this window!")
+                    else:
+                        desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
+                        desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
+                        _add_bubble("assistant", f"✓ Built '{doc_res['title']}' (v1.odt)")
                     set_pending()
-                    desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
-                    desktop.loadComponentFromURL(uno.systemPathToFileUrl(file_path), "_blank", 0, ())
                 elif self._last_theme:
                     t_res = _http_json(f"{base}/api/v1/copilot/themes/save", self._last_theme, method="POST", token=tok)
                     _apply_unified_theme(ctx, self._last_theme)

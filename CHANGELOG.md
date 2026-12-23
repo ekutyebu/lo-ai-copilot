@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-23
+### Fixed
+- Approving a document proposal (`on_approve`) now inserts the title, headings, paragraphs, bullet lists, and tables directly into the **current active LibreOffice Writer window** instead of opening a new `_blank` window.
+
 ## [3.6.1] - 2026-12-23
 ### Changed
 - Upgraded `_apply_libreoffice_app_theme` for LibreOffice 26.8 (`ApplicationAppearance`, `UseOnlyWhiteDocBackground`, `SymbolStyle` fallback, and custom `AppBackground`/`DocColor`/`FontColor` in `ColorSchemes`).
