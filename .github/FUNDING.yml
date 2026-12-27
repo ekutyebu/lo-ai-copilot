@@ -1,0 +1,9 @@
+# GitHub Repository Sponsorship Configuration
+# Enables the "Sponsor" button on https://github.com/ekutyebu/lo-ai-copilot
+# Update or comment out any handle below to match your active platform accounts.
+
+github: [ekutyebu]
+open_collective: lo-ai-copilot
+ko_fi: 2bigdev
+liberapay: 2BigDev
+custom: ["https://polar.sh/ekutyebu"]

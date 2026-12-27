@@ -12,6 +12,7 @@
     <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB" alt="Python 3.11+" />
     <img src="https://img.shields.io/badge/AI-Ollama%20Local%20LLM-0B0C0E" alt="Ollama Local LLM" />
     <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
+    <a href="SPONSORS.md"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors" alt="Sponsor this project" /></a>
   </p>
 </div>
 
@@ -117,7 +118,17 @@ pytest -v --tb=short
 - [**Architecture (`docs/architecture.md`)**](docs/architecture.md) — System architecture, ERD, and sequence diagrams.
 - [**OpenAPI Spec (`docs/openapi.json`)**](docs/openapi.json) — Exported OpenAPI 3.x schema.
 - [**Store Publishing (`docs/STORE_PUBLISHING.md`)**](docs/STORE_PUBLISHING.md) — LibreOffice Extensions Store & auto-update feed guide.
-- [**Changelog (`CHANGELOG.md`)**](CHANGELOG.md) | [**Contributing (`CONTRIBUTING.md`)**](CONTRIBUTING.md) | [**Security (`SECURITY.md`)**](SECURITY.md)
+- [**Changelog (`CHANGELOG.md`)**](CHANGELOG.md) | [**Contributing (`CONTRIBUTING.md`)**](CONTRIBUTING.md) | [**Security (`SECURITY.md`)**](SECURITY.md) | [**Sponsors (`SPONSORS.md`)**](SPONSORS.md)
+
+---
+
+## Sponsor & Support This Project
+
+**LibreOffice AI Copilot** is free, MIT-licensed, and built in the open to give everyone a **private, zero-subscription alternative** to proprietary office copilots.
+
+If this extension saves you time or helps your team:
+- **Sponsor via GitHub / Open Collective / Polar / Ko-fi**: See [**SPONSORS.md**](SPONSORS.md) for sponsorship tiers, transparent fund allocation, and links (or click the **Sponsor** button at the top of this repo).
+- **Corporate & Enterprise Backers**: Sponsor Calc/Impress feature milestones, custom themes, or hosted inference capacity.
 
 ---
 
