@@ -37,12 +37,17 @@ Cloud office copilots upload your private documents, charge monthly fees, and ne
 
 ---
 
-## Key Features (`v3.11.0`)
+## Key Features (`v3.12.2`)
 - **Docked `AI Copilot` Sidebar (`Writer`, `Calc`, `Impress`)**:
   - Rounded high-contrast chat UI matching modern AI IDEs.
-  - **`+ New`** chat, **`History ▾`** dropdown (recent chats, Project Workspaces, `+ New Project...`), **`Actions ▾`** dropdown (`✎ Proofread Selection`, `✦ + Proposal`, `↻ Rewrite Selection`, and chat modes), and live **`Model`** dropdown.
+  - **`+ New`** chat, **`History ▾`** dropdown (recent chats, Project Workspaces, `+ New Project...`), **`?`** Help & Live Updates button, **`⚙`** 4-section Settings, **`Actions ▾`** dropdown (`✎ Proofread Selection`, `✦ + Proposal`, `↻ Rewrite Selection`, and chat modes), and live **`Model`** dropdown.
   - **`📎` Upload** (images via `/api/v1/copilot/vision/extract` + documents) and **`🎤` Voice Chat** (local offline dictation).
-  - Same-window proposal insertion (`Title`, `Heading 1/2`, paragraphs, bullet lists, native tables), non-freezing animated loaders, and under-bubble **`✎ Edit`** & **`↻ Retry`**.
+  - Same-window proposal insertion (`Title`, `Heading 1/2`, paragraphs, bullet lists, native tables), non-freezing animated loaders, `502`/`503` cold-start auto-retry, and under-bubble **`✎ Edit`** & **`↻ Retry`**.
+- **Zero-Knowledge Privacy, Portable History Folder & Personal DB (BYODB)**:
+  - Mandatory account authentication keeps access secure, while **all chat history, workspaces, and API keys stay 100% private on your device or personal database** (`no_server_history: true` — never shared with or logged by 2BigDev).
+  - Choose **any local folder** (`Export Backup JSON` / `Import from Folder...`) to copy your entire history between computers, or link your own **`sqlite:///`**, **`postgresql://`**, **`mysql://`**, **`libsql://` (Turso)**, or **`mongodb+srv://`** database with 1-click **Test & Init**.
+- **Universal BYOK (Bring Your Own Key) — Auto-Detects Any AI Agent**:
+  - Paste any API key (plus optional Base URL) and click **Detect & Verify** to connect **OpenAI**, **Anthropic Claude**, **Google Gemini**, **Groq**, **OpenRouter**, **xAI Grok**, **Hugging Face**, **Perplexity**, **DeepSeek**, **Mistral**, **Together AI**, **Fireworks**, **Local Ollama**, **LM Studio**, or **vLLM** directly from your computer.
 - **1-Click `Copilot Theme` Tab**:
   - Curated themes: **Copilot Midnight/Daylight** (auto-matched to Windows/Ubuntu OS Light/Dark mode), **Ubuntu Yaru (Dark/Light)**, **macOS Sonoma (Dark/Light)**, and **Microsoft Office 365 (Dark/Light)** — plus custom AI-generated themes.
   - **Microsoft Office Tabbed Ribbon Mode**: Selecting **Microsoft Office 365** automatically switches LibreOffice to Tabbed Ribbon (`notebookbar.ui`).

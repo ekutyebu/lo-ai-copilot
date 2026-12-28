@@ -1,6 +1,6 @@
-# Release Notes — LibreOffice AI Copilot `v3.11.1`
+# Release Notes — LibreOffice AI Copilot `v3.12.2`
 
-**Release Date:** 2026-12-23  
+**Release Date:** 2026-12-28  
 **Publisher:** 2BigDev  
 **Package:** `dist/lo-ai-copilot.oxt`  
 **Live API:** [https://lo-ai-copilot-api.onrender.com/docs](https://lo-ai-copilot-api.onrender.com/docs)  
@@ -9,9 +9,12 @@
 
 ---
 
-## What's New in `v3.11.1`
-- **Zero-Local-Setup Cloud Backend + Cloud Ollama (`v3.11.1`)**: Extension connects automatically to Render (`https://lo-ai-copilot-api.onrender.com`) + Neon PostgreSQL + Hugging Face ZeroGPU Ollama (`2BigDev/lo-ai-copilot`) so anyone installing `.oxt` can Sign In and chat immediately with zero local servers.
-- **`Actions ▾` & `Model` Dropdowns (`v3.11.0`)**: Restored `✎ Proofread Selection`, `✦ + Proposal`, `↻ Rewrite Selection`, chat modes, and live model switching (`llama3.2:1b/3b`, `qwen2.5:3b/7b`, `mistral`, `gemma2:2b`).
-- **Upload (`📎`) & Voice Chat (`🎤`) (`v3.10.0`)**: Attach images (Vision extraction) or documents, or dictate prompts locally.
-- **`+ New` & `History ▾` Dropdown (`v3.10.0`)**: Start fresh chats, switch Project Workspaces, create new projects, and load recent history.
-- **Curated OS & Office Themes + MS Office Ribbon Mode (`v3.9.0`–`v3.10.0`)**: **Copilot Midnight/Daylight** (OS-synced), **Ubuntu Yaru (Dark/Light)**, **macOS Sonoma (Dark/Light)**, and **Microsoft Office 365 (Dark/Light)** with automatic Tabbed Ribbon (`notebookbar.ui`) switching and light-toolbar icon contrast fix.
+## What's New in `v3.12.2`
+- **Portable History Folder & Effortless PC Migration (`v3.12.0`–`v3.12.2`)**: Choose any folder on your computer to save chats & workspaces (`Export Backup JSON` / `Import from Folder...`), with pure-Python JSON fallback when LibreOffice's embedded Python omits `_sqlite3`.
+- **Personal Database Linking — BYODB (`v3.12.0`)**: Connect your own `sqlite:///`, `postgresql://`, `mysql://`, `libsql://` (Turso), or `mongodb+srv://` database URL with 1-click **Test & Init**.
+- **Zero-Knowledge Privacy Split (`v3.12.0`)**: Mandatory account authentication stays on the auth server while chat prompts, history, and API keys are never shared with or logged by 2BigDev (`no_server_history: true`).
+- **Universal BYOK Auto-Detection (`v3.12.0`)**: Paste any API key (OpenAI, Anthropic Claude, Google Gemini, Groq, OpenRouter, xAI Grok, Hugging Face, Perplexity, DeepSeek, Mistral, Together AI, Fireworks, Local Ollama, or Custom OpenAI-compatible) to auto-detect the agent, verify the key, and populate live models.
+- **Reorganized 4-Section Settings, `?` Help Button & `502` Auto-Retry (`v3.12.0`)**: Clear, self-explanatory Settings UI, direct `?` link to guides & live updates, and automatic cold-start wake-up retry.
+- **Zero-Local-Setup Cloud Backend + Cloud Ollama (`v3.11.1`–`v3.11.3`)**: Built-in cloud demo (`Render` + `Neon` + `Hugging Face Ollama`), same-window Writer proposal insertion, `150s` HTTP timeout, and `20s` Windows voice dictation timeout.
+- **`Actions ▾` & `Model` Dropdowns (`v3.11.0`)**: `✎ Proofread Selection`, `✦ + Proposal`, `↻ Rewrite Selection`, chat modes, and live model switching.
+- **Upload (`📎`), Voice Chat (`🎤`), `+ New` & `History ▾` (`v3.10.0`)**: Attach images/documents, dictate locally, switch Project Workspaces, and apply **Ubuntu Yaru / macOS Sonoma / Microsoft Office 365** themes (including Tabbed Ribbon mode).

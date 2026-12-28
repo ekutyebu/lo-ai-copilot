@@ -1,4 +1,4 @@
-# LibreOffice AI Copilot — User Guide (`v3.11.1`)
+# LibreOffice AI Copilot — User Guide (`v3.12.2`)
 
 Welcome to **LibreOffice AI Copilot** by **2BigDev** — a local-first AI assistant, whole-app Theme Studio, and document automation suite for **Writer**, **Calc**, and **Impress**.
 
@@ -65,8 +65,20 @@ Click the **Copilot Theme** icon in the right Sidebar (or **AI Copilot -> Copilo
 
 ---
 
-## 5. Additional Features
-- **Proofreading (`LanguageTool`)**: Select text in Writer and click **`Proofread`** (or **AI Copilot -> Proofread Selection**) for 100% local grammar checking.
-- **Settings (`Settings`)**: Switch local models (`llama3.2:1b`, `llama3.2:3b`, `qwen2.5:3b/7b`, `mistral`, `gemma2:2b`), update API/Ollama/LanguageTool URLs, or switch accounts.
-- **Auto-Updates**: LibreOffice checks `extension/update.xml` and notifies you whenever a new `.oxt` release is published on GitHub.
-- **MCP Server (`mcp_server.py`)**: Expose `list_paragraphs`, `propose_rewrite`, `proofread_text`, and `compute_word_diff` over stdio JSON-RPC 2.0 to MCP-compatible clients.
+## 5. Settings, Privacy, Portable History & BYOK (`⚙` & `?`)
+
+Click **`⚙`** in the Sidebar header to open the organized 4-section Settings dialog, or click **`?`** anytime to open the online guide & live updates page (`https://lo-ai-copilot.vercel.app`):
+
+1. **Account & Access (`Auth Only`)**:
+   - Sign in or create an account (required for extension access).
+   - Your account credentials stay on the auth server; **your chats, documents, and API keys are never shared with or monitored by 2BigDev**.
+2. **AI Agent & API Keys (`BYOK`)**:
+   - Choose **`Built-in Free Cloud Demo`** (zero setup) or **`Own API Key / Local Agent (BYOK)`**.
+   - Paste **any** API key (and optional Base URL) and click **`Detect & Verify`**: automatically recognizes **OpenAI**, **Anthropic Claude**, **Google Gemini**, **Groq**, **OpenRouter**, **xAI Grok**, **Hugging Face**, **Perplexity**, **DeepSeek**, **Mistral**, **Together AI**, **Fireworks**, **Local Ollama**, or any custom OpenAI-compatible server, and populates live models in the Sidebar **`Model`** dropdown.
+3. **History Backup Folder & Personal DB (`BYODB`)**:
+   - **Local Portable Folder**: Click **`Browse...`** to pick any folder on your PC (e.g. `Documents/CopilotHistory` or a cloud-synced/USB folder). Use **`Export Backup JSON`** and **`Import from Folder...`** to copy your history to a new computer and restore all projects and chats in one click.
+   - **Personal Database URL**: Paste your own `sqlite:///`, `postgresql://`, `mysql://`, `libsql://` (Turso), or `mongodb+srv://` connection string and click **`Test & Init`** to store history in your own database.
+4. **Additional Features**:
+   - **Proofreading (`LanguageTool`)**: Select text in Writer and click **`Actions ▾ -> ✎ Proofread Selection`** for local grammar checking.
+   - **Auto-Updates**: LibreOffice checks `extension/update.xml` and notifies you whenever a new `.oxt` release is published on GitHub.
+   - **MCP Server (`mcp_server.py`)**: Expose `list_paragraphs`, `propose_rewrite`, `proofread_text`, and `compute_word_diff` over stdio JSON-RPC 2.0 to MCP-compatible clients.
