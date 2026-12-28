@@ -14,6 +14,7 @@
     <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome" /></a>
     <a href="SPONSORS.md"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors" alt="Sponsor this project" /></a>
     <a href="https://m8ven.ai/mcp/ekutyebu/lo-ai-copilot"><img src="https://img.shields.io/badge/M8ven-Trust%20Index-0EA5E9" alt="M8ven Trust Index" /></a>
+    <a href="https://antigravity.google"><img src="https://img.shields.io/badge/Built%20with-Google%20Antigravity-4285F4?logo=google&logoColor=white" alt="Built with Google Antigravity" /></a>
   </p>
 </div>
 
