@@ -1,6 +1,8 @@
 import pathlib
 import sys
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "extension" / "src"))
@@ -8,10 +10,8 @@ sys.path.insert(0, str(ROOT / "extension" / "src"))
 from byok_providers import detect_provider  # noqa: E402
 from local_history import PortableHistoryStore, detect_db_kind  # noqa: E402
 from app.main import app  # noqa: E402
-from app.db import SessionLocal  # noqa: E402
+from app.db import Base, get_db  # noqa: E402
 from app.models import ChatMessage  # noqa: E402
-
-client = TestClient(app)
 
 
 def test_portable_history_folder_backup_and_restore(tmp_path):
@@ -63,32 +63,45 @@ def test_byok_provider_auto_detection():
     assert detect_provider("custom-key", "https://api.deepseek.com/v1")["provider"] == "deepseek"
 
 
-def test_zero_knowledge_no_server_history_chat():
-    reg = client.post(
-        "/api/v1/auth/register",
-        json={"email": "zk_user@copilot.local", "password": "StrongPassword123!"},
-    )
-    assert reg.status_code in (201, 409)
-    login = client.post(
-        "/api/v1/auth/login",
-        json={"email": "zk_user@copilot.local", "password": "StrongPassword123!"},
-    )
-    assert login.status_code == 200
-    tok = login.json()["access_token"]
+def test_zero_knowledge_no_server_history_chat(tmp_path):
+    db_path = tmp_path / "zk_test.db"
+    engine = create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    Base.metadata.create_all(bind=engine)
 
-    db = SessionLocal()
-    before_count = db.query(ChatMessage).filter(ChatMessage.content == "SUPER_SECRET_LOCAL_ONLY_PROMPT").count()
-    db.close()
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
 
-    res = client.post(
-        "/api/v1/copilot/chat",
-        headers={"Authorization": f"Bearer {tok}"},
-        json={"message": "/help", "mode": "chat", "no_server_history": True},
-    )
-    assert res.status_code == 200
-    assert res.json()["payload_json"]["ephemeral"] is True
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        with TestClient(app) as client:
+            reg = client.post(
+                "/api/v1/auth/register",
+                json={"email": "zk_user@copilot.local", "password": "StrongPassword123!"},
+            )
+            assert reg.status_code in (201, 409)
+            login = client.post(
+                "/api/v1/auth/login",
+                json={"email": "zk_user@copilot.local", "password": "StrongPassword123!"},
+            )
+            assert login.status_code == 200
+            tok = login.json()["access_token"]
 
-    db = SessionLocal()
-    after_count = db.query(ChatMessage).filter(ChatMessage.content == "/help").count()
-    db.close()
-    assert after_count == before_count
+            res = client.post(
+                "/api/v1/copilot/chat",
+                headers={"Authorization": f"Bearer {tok}"},
+                json={"message": "/help", "mode": "chat", "no_server_history": True},
+            )
+            assert res.status_code == 200
+            assert res.json()["payload_json"]["ephemeral"] is True
+
+            db = TestingSessionLocal()
+            saved_count = db.query(ChatMessage).count()
+            db.close()
+            assert saved_count == 0
+    finally:
+        app.dependency_overrides.clear()
