@@ -6,6 +6,7 @@
 """
 import base64
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -15,6 +16,14 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import webbrowser
+
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+from byok_providers import call_byok_chat, detect_provider, verify_and_discover_models
+from local_history import DEFAULT_HISTORY_DIR, PortableHistoryStore, detect_db_kind
 
 import uno
 import unohelper
@@ -33,19 +42,21 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.11.3"
+EXTENSION_VERSION = "3.12.0"
 
 RELEASE_NOTES_TEXT = (
-    "LibreOffice AI Copilot v3.10.0 (by 2BigDev)\n"
+    "LibreOffice AI Copilot v3.12.0 (by 2BigDev)\n"
     "==========================================\n\n"
-    "WHAT'S NEW IN v3.10.0:\n"
-    "• Upload (📎) & Voice Chat (🎤): Attach images/documents or dictate prompts locally right in the input bar.\n"
-    "• History Dropdown & + New Chat/Project: Switch workspaces, browse history, or start a fresh chat like Antigravity.\n"
-    "• Toolbar Icon Contrast Fix: Dark themes (including Ubuntu Yaru Dark) automatically keep crisp visible icons on light OS toolbars.\n\n"
+    "WHAT'S NEW IN v3.12.0:\n"
+    "• Portable History Folder & Backup: Choose any folder on your PC to save/export/restore all chats & projects.\n"
+    "• Personal DB Linking (BYODB): Connect your own SQLite, PostgreSQL, MySQL, Turso/LibSQL, or MongoDB URL.\n"
+    "• Zero-Knowledge Privacy: Account auth stays secure while your chats & keys are never shared with 2BigDev.\n"
+    "• Universal BYOK Auto-Detect: Paste any OpenAI, Claude, Gemini, Groq, OpenRouter, Grok, DeepSeek, Mistral, HF, or Ollama key.\n"
+    "• Organized Settings & Help (?) Button: Clear explanations + direct link to live guides & updates.\n\n"
     "HOW TO USE THIS EXTENSION:\n"
     "1. Open the Sidebar (Ctrl+F5) and click 'AI Copilot' or 'Copilot Theme'.\n"
-    "2. Use '+ New' or 'History ▾' to start a chat or switch project workspaces.\n"
-    "3. Type, speak (🎤), or attach a file (📎), then press '➤'."
+    "2. Click '⚙' to set your AI Key/Model, History Folder, or Personal DB.\n"
+    "3. Click '?' anytime for full guides and latest updates."
 )
 
 DEFAULT_THEMES = [
@@ -190,9 +201,19 @@ DEFAULT_CONFIG = {
     "email": "",
     "jwt_token": "",
     "plan_tier": "free",
+    "ai_mode": "cloud_demo",
+    "byok_api_key": "",
+    "byok_base_url": "",
+    "byok_provider": "",
+    "byok_models": [],
     "ollama_url": "http://localhost:11434",
     "ollama_model": "llama3.2:1b",
     "languagetool_url": "http://localhost:8081",
+    "storage_mode": "local_folder",
+    "history_dir": str(DEFAULT_HISTORY_DIR),
+    "personal_db_url": "",
+    "zero_knowledge_privacy": True,
+    "help_url": "https://lo-ai-copilot.vercel.app",
     "active_theme": None,
     "custom_themes": [],
     "last_seen_version": "",
@@ -227,14 +248,40 @@ def _msgbox(ctx, frame, title, message, box_type=INFOBOX, buttons=MSG_BUTTONS.BU
     return box.execute()
 
 
+def _get_history_store(cfg=None):
+    c = cfg or _load_cfg()
+    return PortableHistoryStore(
+        history_dir=c.get("history_dir") or str(DEFAULT_HISTORY_DIR),
+        storage_mode=c.get("storage_mode") or "local_folder",
+        db_url=c.get("personal_db_url") or "",
+    )
+
+
+def _active_model_list(cfg=None):
+    c = cfg or _load_cfg()
+    if c.get("ai_mode") == "byok" and c.get("byok_models"):
+        return tuple(c["byok_models"])
+    return SUPPORTED_MODELS
+
+
 def _http_json(url, payload=None, method="POST", token=None):
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=150) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    for attempt in range(2):
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=150) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as he:
+            if he.code in (502, 503, 504) and attempt == 0:
+                time.sleep(4)
+                continue
+            raw_body = he.read().decode("utf-8", errors="ignore")
+            if "<html" in raw_body.lower():
+                raise RuntimeError(f"Server ({he.code}) is waking up or temporarily unavailable. Please retry in a few seconds.")
+            raise RuntimeError(f"Server ({he.code}): {raw_body[:160]}")
 
 
 def _http_form(url, params):
@@ -800,40 +847,155 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
         cfg = _load_cfg()
         smgr = self.ctx.ServiceManager
         dlg_model = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialogModel", self.ctx)
-        dlg_model.Width = 230
-        dlg_model.Height = 165
-        dlg_model.Title = "AI Copilot Settings & Account (2BigDev)"
+        dlg_model.Width = 310
+        dlg_model.Height = 320
+        dlg_model.Title = "AI Copilot Settings, Privacy & BYOK (2BigDev)"
 
-        _add_ctrl(dlg_model, "FixedText", "lblAcct", 8, 8, 214, 12, {"Label": f"Account: {cfg['email'] or 'Not signed in'} ({cfg.get('plan_tier', 'free')})"})
-        _add_ctrl(dlg_model, "FixedText", "lbl_api", 8, 26, 66, 12, {"Label": "API URL:"})
-        _add_ctrl(dlg_model, "Edit", "ed_api", 76, 24, 144, 14, {"Text": cfg["api_url"]})
-        _add_ctrl(dlg_model, "FixedText", "lbl_mod", 8, 48, 66, 12, {"Label": "AI Model:"})
-        sel_idx = SUPPORTED_MODELS.index(cfg["ollama_model"]) if cfg["ollama_model"] in SUPPORTED_MODELS else 0
-        _add_ctrl(dlg_model, "ListBox", "ed_mod", 76, 46, 144, 14, {"Dropdown": True, "StringItemList": SUPPORTED_MODELS, "SelectedItems": (sel_idx,)})
-        _add_ctrl(dlg_model, "FixedText", "lbl_ol", 8, 70, 66, 12, {"Label": "Ollama URL:"})
-        _add_ctrl(dlg_model, "Edit", "ed_ol", 76, 68, 144, 14, {"Text": cfg["ollama_url"]})
-        _add_ctrl(dlg_model, "FixedText", "lbl_lt", 8, 92, 66, 12, {"Label": "LanguageTool:"})
-        _add_ctrl(dlg_model, "Edit", "ed_lt", 76, 90, 144, 14, {"Text": cfg["languagetool_url"]})
+        # Section 1: Account & Help
+        _add_ctrl(dlg_model, "FixedText", "sec1", 8, 6, 294, 11, {"Label": "1. ACCOUNT (Required for access — your chats & keys are never shared)"})
+        _add_ctrl(dlg_model, "FixedText", "lblAcct", 8, 19, 178, 12, {"Label": f"Signed in: {cfg['email'] or 'Not signed in'} ({cfg.get('plan_tier', 'free')})"})
+        _add_ctrl(dlg_model, "Button", "btnAuth", 188, 16, 68, 15, {"Label": "Switch / Sign In"})
+        _add_ctrl(dlg_model, "Button", "btnHelpDlg", 260, 16, 42, 15, {"Label": "? Guide"})
 
-        _add_ctrl(dlg_model, "Button", "btnAuth", 8, 134, 96, 16, {"Label": "Switch / Sign In"})
-        _add_ctrl(dlg_model, "Button", "btnSave", 148, 134, 72, 16, {"Label": "Save", "DefaultButton": True})
+        # Section 2: AI Agent & API Keys (BYOK)
+        _add_ctrl(dlg_model, "FixedText", "sec2", 8, 36, 294, 11, {"Label": "2. AI AGENT & API KEYS (Auto-detects OpenAI, Claude, Gemini, Groq, Ollama, etc.)"})
+        ai_modes = ("cloud_demo", "byok")
+        ai_idx = ai_modes.index(cfg.get("ai_mode")) if cfg.get("ai_mode") in ai_modes else 0
+        _add_ctrl(dlg_model, "FixedText", "lblAiMode", 8, 50, 66, 12, {"Label": "AI Source:"})
+        _add_ctrl(dlg_model, "ListBox", "cmbAiMode", 76, 48, 226, 14, {"Dropdown": True, "StringItemList": ("Built-in Free Cloud Demo", "Own API Key / Local Agent (BYOK)"), "SelectedItems": (ai_idx,)})
+
+        _add_ctrl(dlg_model, "FixedText", "lblKey", 8, 68, 66, 12, {"Label": "Any API Key:"})
+        _add_ctrl(dlg_model, "Edit", "edKey", 76, 66, 146, 14, {"Text": cfg.get("byok_api_key", ""), "EchoChar": ord("*")})
+        _add_ctrl(dlg_model, "Button", "btnDetectKey", 226, 66, 76, 14, {"Label": "Detect & Verify"})
+
+        _add_ctrl(dlg_model, "FixedText", "lblBase", 8, 86, 66, 12, {"Label": "Base URL (opt):"})
+        _add_ctrl(dlg_model, "Edit", "edBase", 76, 84, 226, 14, {"Text": cfg.get("byok_base_url", "")})
+
+        models_tup = _active_model_list(cfg)
+        sel_idx = models_tup.index(cfg["ollama_model"]) if cfg["ollama_model"] in models_tup else 0
+        _add_ctrl(dlg_model, "FixedText", "lbl_mod", 8, 104, 66, 12, {"Label": "Active Model:"})
+        _add_ctrl(dlg_model, "ListBox", "ed_mod", 76, 102, 226, 14, {"Dropdown": True, "StringItemList": models_tup, "SelectedItems": (sel_idx,)})
+        _add_ctrl(dlg_model, "FixedText", "lblByokStatus", 8, 120, 294, 12, {"Label": f"Detected Agent: {cfg.get('byok_provider') or 'Built-in Cloud Demo'}"})
+
+        # Section 3: History Backup Folder & Personal DB (BYODB)
+        _add_ctrl(dlg_model, "FixedText", "sec3", 8, 138, 294, 11, {"Label": "3. HISTORY BACKUP & PERSONAL DB (100% private — easy PC migration)"})
+        st_modes = ("local_folder", "personal_db")
+        st_idx = st_modes.index(cfg.get("storage_mode")) if cfg.get("storage_mode") in st_modes else 0
+        _add_ctrl(dlg_model, "FixedText", "lblStMode", 8, 152, 66, 12, {"Label": "Save History In:"})
+        _add_ctrl(dlg_model, "ListBox", "cmbStMode", 76, 150, 226, 14, {"Dropdown": True, "StringItemList": ("Local Portable Folder (Copy folder to move PCs)", "Personal DB Link (SQLite/Postgres/MySQL/Turso/Mongo)"), "SelectedItems": (st_idx,)})
+
+        _add_ctrl(dlg_model, "FixedText", "lblHDir", 8, 170, 66, 12, {"Label": "History Folder:"})
+        _add_ctrl(dlg_model, "Edit", "edHDir", 76, 168, 166, 14, {"Text": cfg.get("history_dir", str(DEFAULT_HISTORY_DIR))})
+        _add_ctrl(dlg_model, "Button", "btnBrowseDir", 246, 168, 56, 14, {"Label": "Browse..."})
+
+        _add_ctrl(dlg_model, "FixedText", "lblDbUrl", 8, 188, 66, 12, {"Label": "Personal DB URL:"})
+        _add_ctrl(dlg_model, "Edit", "edDbUrl", 76, 186, 166, 14, {"Text": cfg.get("personal_db_url", "")})
+        _add_ctrl(dlg_model, "Button", "btnTestDb", 246, 186, 56, 14, {"Label": "Test & Init"})
+
+        _add_ctrl(dlg_model, "Button", "btnExportHist", 76, 204, 108, 15, {"Label": "Export Backup JSON"})
+        _add_ctrl(dlg_model, "Button", "btnImportHist", 190, 204, 112, 15, {"Label": "Import from Folder..."})
+        _add_ctrl(dlg_model, "FixedText", "lblDbStatus", 8, 223, 294, 12, {"Label": "Zero-knowledge mode: your prompts & history are never sent to 2BigDev."})
+
+        # Section 4: Endpoints & Help Website
+        _add_ctrl(dlg_model, "FixedText", "sec4", 8, 240, 294, 11, {"Label": "4. SERVICE ENDPOINTS & DOCUMENTATION"})
+        _add_ctrl(dlg_model, "FixedText", "lbl_api", 8, 254, 66, 12, {"Label": "Auth API URL:"})
+        _add_ctrl(dlg_model, "Edit", "ed_api", 76, 252, 226, 14, {"Text": cfg["api_url"]})
+        _add_ctrl(dlg_model, "FixedText", "lbl_lt", 8, 272, 66, 12, {"Label": "LanguageTool:"})
+        _add_ctrl(dlg_model, "Edit", "ed_lt", 76, 270, 110, 14, {"Text": cfg["languagetool_url"]})
+        _add_ctrl(dlg_model, "FixedText", "lblHelpUrl", 190, 272, 28, 12, {"Label": "Docs:"})
+        _add_ctrl(dlg_model, "Edit", "edHelpUrl", 218, 270, 84, 14, {"Text": cfg.get("help_url", "https://lo-ai-copilot.vercel.app")})
+
+        _add_ctrl(dlg_model, "Button", "btnSave", 222, 294, 80, 18, {"Label": "Save Settings", "DefaultButton": True})
 
         dlg = smgr.createInstanceWithContext("com.sun.star.awt.UnoControlDialog", self.ctx)
         dlg.setModel(dlg_model)
         toolkit = smgr.createInstanceWithContext("com.sun.star.awt.Toolkit", self.ctx)
         dlg.createPeer(toolkit, self.frame.getContainerWindow() if self.frame else None)
 
+        detected_state = {"provider": cfg.get("byok_provider", ""), "models": list(cfg.get("byok_models") or [])}
+
+        def on_detect_key():
+            key_val = dlg.getControl("edKey").getText().strip()
+            base_val = dlg.getControl("edBase").getText().strip()
+            dlg.getControl("lblByokStatus").setText("Probing provider & fetching models...")
+            ok, info, models, msg = verify_and_discover_models(key_val, base_val)
+            detected_state["provider"] = info["label"]
+            detected_state["models"] = models
+            dlg.getControl("lblByokStatus").setText(msg[:75])
+            if models:
+                dlg.getControl("ed_mod").getModel().StringItemList = tuple(models)
+                dlg.getControl("ed_mod").selectItemPos(0, True)
+            if ok:
+                dlg.getControl("cmbAiMode").selectItemPos(1, True)
+
+        def on_browse_dir():
+            try:
+                fp = smgr.createInstanceWithContext("com.sun.star.ui.dialogs.FolderPicker", self.ctx)
+                fp.setDisplayDirectory(pathlib.Path(dlg.getControl("edHDir").getText().strip() or str(DEFAULT_HISTORY_DIR)).as_uri())
+                if fp.execute() == 1:
+                    sel_dir = uno.fileUrlToSystemPath(fp.getDirectory())
+                    dlg.getControl("edHDir").setText(sel_dir)
+                    dlg.getControl("lblDbStatus").setText(f"Folder set: {sel_dir}")
+            except Exception as exc:
+                dlg.getControl("lblDbStatus").setText(f"Folder picker: {exc}")
+
+        def on_test_db():
+            st_mode = st_modes[max(0, dlg.getControl("cmbStMode").getSelectedItemPos())]
+            h_dir = dlg.getControl("edHDir").getText().strip() or str(DEFAULT_HISTORY_DIR)
+            db_u = dlg.getControl("edDbUrl").getText().strip()
+            st = PortableHistoryStore(history_dir=h_dir, storage_mode=st_mode, db_url=db_u)
+            ok, msg = st.test_and_init()
+            dlg.getControl("lblDbStatus").setText(msg[:80])
+
+        def on_export_hist():
+            st_mode = st_modes[max(0, dlg.getControl("cmbStMode").getSelectedItemPos())]
+            h_dir = dlg.getControl("edHDir").getText().strip() or str(DEFAULT_HISTORY_DIR)
+            db_u = dlg.getControl("edDbUrl").getText().strip()
+            try:
+                out_f = PortableHistoryStore(h_dir, st_mode, db_u).export_portable_backup()
+                dlg.getControl("lblDbStatus").setText(f"Exported backup: {out_f}")
+            except Exception as exc:
+                dlg.getControl("lblDbStatus").setText(f"Export error: {exc}")
+
+        def on_import_hist():
+            try:
+                fp = smgr.createInstanceWithContext("com.sun.star.ui.dialogs.FolderPicker", self.ctx)
+                if fp.execute() == 1:
+                    src_dir = uno.fileUrlToSystemPath(fp.getDirectory())
+                    h_dir = dlg.getControl("edHDir").getText().strip() or str(DEFAULT_HISTORY_DIR)
+                    ws_c, msg_c = PortableHistoryStore(h_dir).import_portable_backup(src_dir)
+                    dlg.getControl("lblDbStatus").setText(f"Restored {ws_c} projects & {msg_c} messages!")
+            except Exception as exc:
+                dlg.getControl("lblDbStatus").setText(f"Restore error: {exc}")
+
         def on_save():
-            cfg["api_url"] = dlg.getControl("ed_api").getText().strip()
-            cfg["ollama_model"] = dlg.getControl("ed_mod").getSelectedItem() or cfg["ollama_model"]
-            cfg["ollama_url"] = dlg.getControl("ed_ol").getText().strip()
+            cfg["api_url"] = dlg.getControl("ed_api").getText().strip() or DEFAULT_CONFIG["api_url"]
             cfg["languagetool_url"] = dlg.getControl("ed_lt").getText().strip()
+            cfg["help_url"] = dlg.getControl("edHelpUrl").getText().strip() or DEFAULT_CONFIG["help_url"]
+            cfg["ai_mode"] = ai_modes[max(0, dlg.getControl("cmbAiMode").getSelectedItemPos())]
+            cfg["byok_api_key"] = dlg.getControl("edKey").getText().strip()
+            cfg["byok_base_url"] = dlg.getControl("edBase").getText().strip()
+            if cfg["byok_api_key"] or cfg["byok_base_url"]:
+                info = detect_provider(cfg["byok_api_key"], cfg["byok_base_url"])
+                cfg["byok_provider"] = detected_state["provider"] or info["label"]
+                cfg["byok_models"] = detected_state["models"] or info["default_models"]
+                if info["provider"] == "ollama" and cfg["byok_base_url"]:
+                    cfg["ollama_url"] = cfg["byok_base_url"]
+            else:
+                cfg["byok_provider"] = ""
+                cfg["byok_models"] = []
+            cfg["ollama_model"] = dlg.getControl("ed_mod").getSelectedItem() or cfg["ollama_model"]
+            cfg["storage_mode"] = st_modes[max(0, dlg.getControl("cmbStMode").getSelectedItemPos())]
+            cfg["history_dir"] = dlg.getControl("edHDir").getText().strip() or str(DEFAULT_HISTORY_DIR)
+            cfg["personal_db_url"] = dlg.getControl("edDbUrl").getText().strip()
+            cfg["zero_knowledge_privacy"] = True
             _save_cfg(cfg)
+            PortableHistoryStore(cfg["history_dir"], cfg["storage_mode"], cfg["personal_db_url"]).test_and_init()
             if cfg.get("jwt_token"):
                 try:
                     _http_json(
                         f"{cfg['api_url'].rstrip('/')}/api/v1/copilot/settings",
-                        {"ollama_model": cfg["ollama_model"], "ollama_url": cfg["ollama_url"], "languagetool_url": cfg["languagetool_url"]},
+                        {"ollama_model": cfg["ollama_model"], "languagetool_url": cfg["languagetool_url"]},
                         method="PUT",
                         token=cfg["jwt_token"],
                     )
@@ -847,6 +1009,12 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
 
         dlg.getControl("btnSave").addActionListener(_ClickListener(on_save))
         dlg.getControl("btnAuth").addActionListener(_ClickListener(on_switch))
+        dlg.getControl("btnHelpDlg").addActionListener(_ClickListener(lambda: webbrowser.open(dlg.getControl("edHelpUrl").getText().strip() or DEFAULT_CONFIG["help_url"])))
+        dlg.getControl("btnDetectKey").addActionListener(_ClickListener(on_detect_key))
+        dlg.getControl("btnBrowseDir").addActionListener(_ClickListener(on_browse_dir))
+        dlg.getControl("btnTestDb").addActionListener(_ClickListener(on_test_db))
+        dlg.getControl("btnExportHist").addActionListener(_ClickListener(on_export_hist))
+        dlg.getControl("btnImportHist").addActionListener(_ClickListener(on_import_hist))
         dlg.execute()
         dlg.dispose()
 
@@ -936,9 +1104,10 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             return c
 
         cfg = _load_cfg()
-        lbl_status = make_ctrl("FixedText", "lblStatus", 10, 10, max(70, w - 188), 18, {"Label": "✦ AI Copilot", "TextColor": 0xECEEF2})
-        btn_new = make_ctrl("Button", "btnNew", w - 174, 6, 46, 22, {"Label": "+ New", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
-        cmb_hist = make_ctrl("ListBox", "cmbHist", w - 124, 6, 82, 22, {"Dropdown": True, "StringItemList": ("History ▾", "+ New Project...", "↻ Recent Chats"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        lbl_status = make_ctrl("FixedText", "lblStatus", 10, 10, max(56, w - 216), 18, {"Label": "✦ AI Copilot", "TextColor": 0xECEEF2})
+        btn_new = make_ctrl("Button", "btnNew", w - 202, 6, 44, 22, {"Label": "+ New", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        cmb_hist = make_ctrl("ListBox", "cmbHist", w - 154, 6, 82, 22, {"Dropdown": True, "StringItemList": ("History ▾", "+ New Project...", "↻ Recent Chats"), "SelectedItems": (0,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
+        btn_help = make_ctrl("Button", "btnHelp", w - 68, 6, 26, 22, {"Label": "?", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
         btn_cfg = make_ctrl("Button", "btnCfg", w - 38, 6, 30, 22, {"Label": "⚙", "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2})
 
         # Clean sub-header row: Actions dropdown + Model dropdown
@@ -970,7 +1139,8 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                 "TextColor": 0xECEEF2,
             },
         )
-        mod_idx = SUPPORTED_MODELS.index(cfg["ollama_model"]) if cfg["ollama_model"] in SUPPORTED_MODELS else 0
+        avail_models = _active_model_list(cfg)
+        mod_idx = avail_models.index(cfg["ollama_model"]) if cfg["ollama_model"] in avail_models else 0
         cmb_model = make_ctrl(
             "ListBox",
             "cmbModel",
@@ -978,7 +1148,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             34,
             half_top,
             22,
-            {"Dropdown": True, "StringItemList": SUPPORTED_MODELS, "SelectedItems": (mod_idx,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2},
+            {"Dropdown": True, "StringItemList": avail_models, "SelectedItems": (mod_idx,), "BackgroundColor": 0x1E2430, "TextColor": 0xECEEF2},
         )
         btn_doc = make_ctrl("Button", "btnChipDoc", 110, 34, 80, 22, {"Label": "+ Proposal", "BackgroundColor": 0x1E2430, "TextColor": 0x8B95A7})
         btn_doc.setVisible(False)
@@ -1385,8 +1555,47 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                         set_pending(edit_plan=edit_plan)
                         return
 
-                    chat_body = {"message": msg, "mode": mode}
-                    if self._active_workspace_id:
+                    hist_store = _get_history_store(c)
+                    hist_store.append_message("user", msg, workspace_id=self._active_workspace_id or "default", model=c["ollama_model"])
+
+                    if c.get("ai_mode") == "byok" and (c.get("byok_api_key") or c.get("byok_base_url")):
+                        if mode == "generate_doc" or (mode == "auto" and any(k in msg.lower() for k in ("create a document", "write a document", "generate a", "draft a", "proposal", "report", "letter", "agenda"))):
+                            sys_p = (
+                                "You are a LibreOffice document architect. Return ONLY valid JSON with keys "
+                                "'title' (string) and 'blocks' (list of objects with 'type' in "
+                                "['heading_1','heading_2','paragraph','bullet_list','table'], 'text', 'items', 'rows')."
+                            )
+                            raw_json = call_byok_chat(c.get("byok_api_key", ""), c.get("byok_base_url", ""), c["ollama_model"], sys_p, msg, json_mode=True)
+                            plan = json.loads(raw_json)
+                            reply_txt = f"Proposed document blueprint: '{plan.get('title', 'Document')}' ({len(plan.get('blocks', []))} blocks). Grant permission to build."
+                            lines = [f"✦ {reply_txt}"]
+                            for idx, b in enumerate(plan.get("blocks", [])[:6], 1):
+                                lines.append(f"  {idx}. [{b.get('type')}] {(b.get('text') or '')[:36]}")
+                            stop_ev.set()
+                            _update_bubble(think_idx, "\n".join(lines))
+                            hist_store.append_message("assistant", reply_txt, workspace_id=self._active_workspace_id or "default", model=c["ollama_model"])
+                            set_pending(plan=plan)
+                            return
+                        reply_txt = call_byok_chat(
+                            c.get("byok_api_key", ""),
+                            c.get("byok_base_url", ""),
+                            c["ollama_model"],
+                            "You are LibreOffice AI Copilot, a helpful private document assistant. Be concise and practical.",
+                            msg,
+                        )
+                        stop_ev.set()
+                        _update_bubble(think_idx, f"✦ {reply_txt}")
+                        hist_store.append_message("assistant", reply_txt, workspace_id=self._active_workspace_id or "default", model=c["ollama_model"])
+                        set_pending()
+                        return
+
+                    chat_body = {
+                        "message": msg,
+                        "mode": mode,
+                        "no_server_history": bool(c.get("zero_knowledge_privacy", True)),
+                        "model_override": c["ollama_model"],
+                    }
+                    if self._active_workspace_id and not c.get("zero_knowledge_privacy", True):
                         chat_body["workspace_id"] = self._active_workspace_id
                     res = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/chat", chat_body, method="POST", token=tok)
                     extra = res.get("payload_json") or {}
@@ -1399,6 +1608,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                         lines.append(f"Theme: {theme.get('primary_color')} / {theme.get('accent_color')}")
                     stop_ev.set()
                     _update_bubble(think_idx, "\n".join(lines))
+                    hist_store.append_message("assistant", res["content"], workspace_id=self._active_workspace_id or "default", model=c["ollama_model"])
                     set_pending(plan=plan, theme=theme, edit_plan=edit_plan)
                 except urllib.error.HTTPError as he:
                     stop_ev.set()
@@ -1507,12 +1717,14 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             _add_bubble("assistant", "✕ Proposal dismissed.")
 
         def on_history():
-            tok = _ensure_token(ctx, frame)
-            if not tok:
-                return
             c = _load_cfg()
             try:
-                msgs = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/history", method="GET", token=tok)
+                msgs = _get_history_store(c).get_history(workspace_id=self._active_workspace_id, limit=8)
+                if not msgs and not c.get("zero_knowledge_privacy", True) and c.get("jwt_token"):
+                    msgs = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/history", method="GET", token=c["jwt_token"])
+                if not msgs:
+                    _add_bubble("assistant", "✦ No saved chat history in this workspace yet.")
+                    return
                 for m in msgs[-6:]:
                     _add_bubble("user" if m["role"] == "user" else "assistant", m["content"])
             except Exception as exc:
@@ -1522,6 +1734,12 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
             h_obj = CopilotHandler(ctx)
             h_obj.frame = frame
             h_obj._open_settings_dialog()
+            c_new = _load_cfg()
+            m_list = _active_model_list(c_new)
+            cmb_model.getModel().StringItemList = m_list
+            m_pos = m_list.index(c_new["ollama_model"]) if c_new.get("ollama_model") in m_list else 0
+            cmb_model.selectItemPos(m_pos, True)
+            _refresh_history_dropdown()
 
         def on_proof():
             c = _load_cfg()
@@ -1571,17 +1789,17 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
 
         def _refresh_history_dropdown():
             c = _load_cfg()
-            tok = c.get("jwt_token")
             items = ["History ▾", "+ New Project...", "↻ Recent Chats"]
             entries = [("header", None), ("new_project", None), ("recent", None)]
-            if tok:
-                try:
-                    ws_list = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/workspaces", method="GET", token=tok)
-                    for w_item in ws_list[:8]:
-                        items.append(f"📁 {w_item['name']}")
-                        entries.append(("workspace", w_item))
-                except Exception:
-                    pass
+            try:
+                ws_list = _get_history_store(c).list_workspaces()
+                for w_item in ws_list[:10]:
+                    if w_item["id"] == "default":
+                        continue
+                    items.append(f"📁 {w_item['name']}")
+                    entries.append(("workspace", w_item))
+            except Exception:
+                pass
             self._hist_entries = entries
             cmb_hist.getModel().StringItemList = tuple(items)
             cmb_hist.selectItemPos(0, True)
@@ -1610,11 +1828,11 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
                     return
                 c = _load_cfg()
                 try:
-                    ws = _http_json(f"{c['api_url'].rstrip('/')}/api/v1/copilot/workspaces", {"name": name, "instructions": instr}, method="POST", token=tok)
+                    ws = _get_history_store(c).create_workspace(name, instr)
                     self._active_workspace_id = ws["id"]
                     dlg.endExecute()
                     _refresh_history_dropdown()
-                    _clear_chat_for_new(f"📁 Switched to project '{ws['name']}'. Ask me anything!")
+                    _clear_chat_for_new(f"📁 Switched to private project '{ws['name']}'. Ask me anything!")
                 except Exception as exc:
                     _add_bubble("assistant", f"⚠ Project error: {exc}")
                     dlg.endExecute()
@@ -1784,6 +2002,7 @@ class CopilotSidebarPanel(unohelper.Base, XUIElement, XToolPanel, XSidebarPanel)
         cmb_model.addItemListener(_ItemListener(_on_model_select))
         btn_upload.addActionListener(_ClickListener(_on_upload))
         btn_voice.addActionListener(_ClickListener(_on_voice))
+        btn_help.addActionListener(_ClickListener(lambda: webbrowser.open(_load_cfg().get("help_url") or DEFAULT_CONFIG["help_url"])))
         btn_cfg.addActionListener(_ClickListener(on_cfg))
         btn_doc.addActionListener(_ClickListener(lambda: txt_in.setText("Create a 1-page project proposal with a budget table")))
         btn_proof.addActionListener(_ClickListener(on_proof))
