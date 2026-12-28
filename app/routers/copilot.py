@@ -400,6 +400,19 @@ async def copilot_chat(
 
     resolved_mode, expanded_msg, immediate = expand_slash_skill(payload.message, payload.mode)
     if immediate is not None:
+        if payload.no_server_history:
+            from datetime import datetime, timezone
+
+            return ChatMessageOut(
+                id="ephemeral-help",
+                role="assistant",
+                intent="chat",
+                content=immediate,
+                payload_json={"skill": "/help", "ephemeral": True},
+                document_id=payload.document_id,
+                version_id=None,
+                created_at=datetime.now(timezone.utc),
+            )
         msg_obj = ChatMessage(
             user_id=current_user.id,
             document_id=payload.document_id,
@@ -425,17 +438,20 @@ async def copilot_chat(
         else:
             intent = "chat"
 
-    db.add(
-        ChatMessage(
-            user_id=current_user.id,
-            document_id=payload.document_id,
-            role="user",
-            intent=intent,
-            content=payload.message,
-            payload_json={},
+    if not payload.no_server_history:
+        db.add(
+            ChatMessage(
+                user_id=current_user.id,
+                document_id=payload.document_id,
+                role="user",
+                intent=intent,
+                content=payload.message,
+                payload_json={},
+            )
         )
-    )
-    db.flush()
+        db.flush()
+
+    target_model = payload.model_override or settings.OLLAMA_MODEL
 
     try:
         prefix = _resolve_persona_workspace_prefix(payload, current_user.id, db)
@@ -447,27 +463,42 @@ async def copilot_chat(
             )
 
         if intent == "generate_doc":
-            plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + expanded_msg + rag_ctx)
+            plan, ms = await ollama_adapter.propose_document_plan(settings.OLLAMA_URL, target_model, prefix + expanded_msg + rag_ctx)
             reply = f"Proposed document blueprint: '{plan.title}' ({len(plan.blocks)} blocks). Grant permission to build."
             extra = {"plan": plan.model_dump(), "latency_ms": ms, "rag_sources": [s["document_title"] for s in snippets]}
         elif intent == "create_theme":
-            theme, ms = await ollama_adapter.propose_theme(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + expanded_msg)
+            theme, ms = await ollama_adapter.propose_theme(settings.OLLAMA_URL, target_model, prefix + expanded_msg)
             reply = f"Proposed theme '{theme.name}' ({theme.primary_color} / {theme.accent_color}, {theme.heading_font}). Grant permission to save."
             extra = {"theme": theme.model_dump(), "latency_ms": ms}
         elif intent == "edit_doc" and payload.document_id:
             doc = get_owned_document(payload.document_id, current_user, db)
             ver = db.query(DocumentVersion).filter(DocumentVersion.id == doc.current_version_id).first()
             paragraphs = uno_adapter.list_paragraphs(ver.file_path)
-            edit_plan, ms = await ollama_adapter.propose_edit_action(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + expanded_msg, paragraphs)
+            edit_plan, ms = await ollama_adapter.propose_edit_action(settings.OLLAMA_URL, target_model, prefix + expanded_msg, paragraphs)
             reply = f"Proposed edit ({edit_plan.action}): {edit_plan.summary}. Grant permission to apply."
             word_diff = compute_word_diff(edit_plan.expected_old, edit_plan.new_text) if edit_plan.new_text else None
             extra = {"edit_plan": edit_plan.model_dump(), "word_diff": word_diff, "document_id": doc.id, "latency_ms": ms}
         else:
-            reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, settings.OLLAMA_MODEL, prefix + expanded_msg + rag_ctx)
+            reply = await ollama_adapter.chat_reply(settings.OLLAMA_URL, target_model, prefix + expanded_msg + rag_ctx)
             extra = {"rag_sources": [s["document_title"] for s in snippets]} if snippets else {}
     except RuntimeError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+
+    if payload.no_server_history:
+        from datetime import datetime, timezone
+
+        db.commit()  # commit quota consumption only; zero chat history stored on server
+        return ChatMessageOut(
+            id="ephemeral-reply",
+            role="assistant",
+            intent=intent,
+            content=reply,
+            payload_json={**extra, "ephemeral": True},
+            document_id=payload.document_id,
+            version_id=None,
+            created_at=datetime.now(timezone.utc),
+        )
 
     assistant_msg = ChatMessage(
         user_id=current_user.id,

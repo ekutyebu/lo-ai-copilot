@@ -188,6 +188,8 @@ class ChatTurnRequest(BaseModel):
     persona_id: str | None = None
     workspace_id: str | None = None
     mode: Literal["auto", "edit_doc", "generate_doc", "create_theme", "chat"] = "auto"
+    no_server_history: bool = False
+    model_override: str | None = None
 
 
 class PersonaCreate(BaseModel):
