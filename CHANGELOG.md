@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.12.1] - 2026-12-28
+### Fixed
+- Fixed blank Sidebar / Theme tab in LibreOffice caused by `pythonloader` passing a `file://` URI in `__file__` when resolving sibling modules (`byok_providers.py`, `local_history.py`).
+
 ## [3.12.0] - 2026-12-28
 ### Added
 - **Portable History Folder & PC Migration**: Choose any folder on your computer to store your local SQLite + JSON chat history (`Export Backup JSON` / `Import from Folder...`) for instant backup and cross-PC migration.

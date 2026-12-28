@@ -18,15 +18,38 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
-if _SRC_DIR not in sys.path:
+import uno
+import unohelper
+
+def _resolve_src_dir():
+    candidates = []
+    raw = globals().get("__file__", "")
+    if raw:
+        if raw.startswith("file://"):
+            try:
+                raw = uno.fileUrlToSystemPath(raw)
+            except Exception:
+                pass
+        candidates.append(os.path.dirname(os.path.abspath(raw)))
+    # Fallback: scan LibreOffice uno_packages cache for our installed src folder
+    for env_var in ("APPDATA", "HOME"):
+        base = os.environ.get(env_var, "")
+        if base:
+            for pat in ("LibreOffice/4/user/uno_packages/cache/uno_packages/*/lo-ai-copilot.oxt/src", ".config/libreoffice/4/user/uno_packages/cache/uno_packages/*/lo-ai-copilot.oxt/src"):
+                for match in pathlib.Path(base).glob(pat):
+                    candidates.append(str(match))
+    for cand in candidates:
+        if cand and os.path.isfile(os.path.join(cand, "byok_providers.py")):
+            return cand
+    return candidates[0] if candidates else ""
+
+
+_SRC_DIR = _resolve_src_dir()
+if _SRC_DIR and _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
 from byok_providers import call_byok_chat, detect_provider, verify_and_discover_models
 from local_history import DEFAULT_HISTORY_DIR, PortableHistoryStore, detect_db_kind
-
-import uno
-import unohelper
 from com.sun.star.awt import MessageBoxButtons as MSG_BUTTONS
 from com.sun.star.awt import XActionListener, XItemListener, XPaintListener, XWindowListener
 from com.sun.star.awt.MessageBoxType import INFOBOX, QUERYBOX, WARNINGBOX
@@ -42,7 +65,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.12.0"
+EXTENSION_VERSION = "3.12.1"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.12.0 (by 2BigDev)\n"
