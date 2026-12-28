@@ -4,6 +4,10 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.12.2] - 2026-12-28
+### Fixed
+- Made `sqlite3` optional with automatic pure-Python JSON portable storage fallback in `local_history.py` because LibreOffice's embedded `soffice.bin` Python on Windows omits `_sqlite3.pyd` / `sqlite3.dll`. Fixes blank `AI Copilot` and `Copilot Theme` panels.
+
 ## [3.12.1] - 2026-12-28
 ### Fixed
 - Fixed blank Sidebar / Theme tab in LibreOffice caused by `pythonloader` passing a `file://` URI in `__file__` when resolving sibling modules (`byok_providers.py`, `local_history.py`).

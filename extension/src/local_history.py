@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import json
 import pathlib
-import sqlite3
+try:
+    import sqlite3
+except Exception:
+    sqlite3 = None  # LibreOffice soffice.bin on Windows may omit _sqlite3 DLL
 import time
 import urllib.error
 import urllib.parse
@@ -88,12 +91,36 @@ class PortableHistoryStore:
         self.db_url = (db_url or "").strip()
         self.db_kind = detect_db_kind(self.db_url) if self.storage_mode == "personal_db" and self.db_url else "local_folder"
 
+    def _json_file(self) -> pathlib.Path:
+        self.history_dir.mkdir(parents=True, exist_ok=True)
+        return self.history_dir / "copilot_history_backup.json"
+
+    def _load_json_store(self) -> dict[str, Any]:
+        jf = self._json_file()
+        if jf.exists():
+            try:
+                data = json.loads(jf.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    data.setdefault("workspaces", [])
+                    data.setdefault("messages", [])
+                    return data
+            except Exception:
+                pass
+        return {"exported_at": int(time.time()), "workspaces": [{"id": "default", "name": "Default Workspace", "instructions": "", "created_at": int(time.time())}], "messages": []}
+
+    def _save_json_store(self, data: dict[str, Any]) -> None:
+        data["exported_at"] = int(time.time())
+        self._json_file().write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def _use_sqlite(self) -> bool:
+        return sqlite3 is not None
+
     def _sqlite_file(self) -> pathlib.Path:
         path = resolve_sqlite_path(self.history_dir, self.db_url if self.storage_mode == "personal_db" else "")
         path.parent.mkdir(parents=True, exist_ok=True)
         return path
 
-    def _connect_sqlite(self) -> sqlite3.Connection:
+    def _connect_sqlite(self):
         conn = sqlite3.connect(str(self._sqlite_file()), timeout=10)
         conn.row_factory = sqlite3.Row
         conn.executescript(_SQL_INIT)
@@ -102,6 +129,13 @@ class PortableHistoryStore:
     def test_and_init(self) -> tuple[bool, str]:
         """Verify storage accessibility and initialize tables."""
         if self.storage_mode == "local_folder" or self.db_kind in ("local_folder", "sqlite", "sqlite_path"):
+            if not self._use_sqlite():
+                try:
+                    data = self._load_json_store()
+                    self._save_json_store(data)
+                    return True, f"Ready (portable JSON): {self._json_file()}"
+                except Exception as exc:
+                    return False, f"Local folder error: {exc}"
             try:
                 with self._connect_sqlite() as conn:
                     conn.execute(
@@ -164,11 +198,16 @@ class PortableHistoryStore:
         return False, f"Unsupported or unrecognized DB URL format ({self.db_kind})."
 
     def _init_local_mirror_note(self, hostname: str, label: str) -> tuple[bool, str]:
-        with self._connect_sqlite() as conn:
-            conn.commit()
+        if self._use_sqlite():
+            with self._connect_sqlite() as conn:
+                conn.commit()
+            loc = self._sqlite_file()
+        else:
+            self._save_json_store(self._load_json_store())
+            loc = self._json_file()
         return (
             True,
-            f"Validated {label} URL ({hostname}). Portable local SQLite mirror initialized at {self._sqlite_file()} (install {label.lower()} driver or use sqlite:/// / libsql:// for direct remote writes).",
+            f"Validated {label} URL ({hostname}). Portable local mirror initialized at {loc}.",
         )
 
     def _turso_exec(self, sql: str, args: list[Any] | None = None) -> tuple[bool, str]:
@@ -191,6 +230,8 @@ class PortableHistoryStore:
             return False, f"Turso/LibSQL error: {exc}"
 
     def list_workspaces(self) -> list[dict[str, Any]]:
+        if not self._use_sqlite():
+            return sorted(self._load_json_store()["workspaces"], key=lambda x: x.get("created_at", 0), reverse=True)
         with self._connect_sqlite() as conn:
             rows = conn.execute("SELECT id, name, instructions, created_at FROM workspaces ORDER BY created_at DESC").fetchall()
             return [dict(r) for r in rows]
@@ -198,17 +239,30 @@ class PortableHistoryStore:
     def create_workspace(self, name: str, instructions: str = "") -> dict[str, Any]:
         ws_id = f"ws_{int(time.time() * 1000)}"
         now = int(time.time())
+        ws = {"id": ws_id, "name": name.strip(), "instructions": instructions.strip(), "created_at": now}
+        if not self._use_sqlite():
+            data = self._load_json_store()
+            data["workspaces"].append(ws)
+            self._save_json_store(data)
+            return ws
         with self._connect_sqlite() as conn:
             conn.execute(
                 "INSERT INTO workspaces (id, name, instructions, created_at) VALUES (?, ?, ?, ?)",
                 (ws_id, name.strip(), instructions.strip(), now),
             )
             conn.commit()
-        return {"id": ws_id, "name": name.strip(), "instructions": instructions.strip(), "created_at": now}
+        return ws
 
     def append_message(self, role: str, content: str, workspace_id: str = "default", model: str = "") -> None:
         ws = str(workspace_id or "default")
         now = int(time.time())
+        if not self._use_sqlite():
+            data = self._load_json_store()
+            if not any(w.get("id") == ws for w in data["workspaces"]):
+                data["workspaces"].append({"id": ws, "name": "Default Workspace" if ws == "default" else ws, "instructions": "", "created_at": now})
+            data["messages"].append({"id": len(data["messages"]) + 1, "workspace_id": ws, "role": role, "content": content, "model": model, "created_at": now})
+            self._save_json_store(data)
+            return
         with self._connect_sqlite() as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO workspaces (id, name, instructions, created_at) VALUES (?, ?, '', ?)",
@@ -221,6 +275,11 @@ class PortableHistoryStore:
             conn.commit()
 
     def get_history(self, workspace_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        if not self._use_sqlite():
+            msgs = self._load_json_store()["messages"]
+            if workspace_id:
+                msgs = [m for m in msgs if str(m.get("workspace_id")) == str(workspace_id)]
+            return msgs[-int(limit):]
         with self._connect_sqlite() as conn:
             if workspace_id:
                 rows = conn.execute(
@@ -256,6 +315,19 @@ class PortableHistoryStore:
 
         if json_candidate.exists():
             data = json.loads(json_candidate.read_text(encoding="utf-8"))
+            if not self._use_sqlite():
+                cur = self._load_json_store()
+                existing_ws = {w.get("id") for w in cur["workspaces"]}
+                for ws in data.get("workspaces", []):
+                    if ws.get("id") not in existing_ws:
+                        cur["workspaces"].append(ws)
+                        existing_ws.add(ws.get("id"))
+                    ws_count += 1
+                for m in data.get("messages", []):
+                    cur["messages"].append(m)
+                    msg_count += 1
+                self._save_json_store(cur)
+                return ws_count, msg_count
             with self._connect_sqlite() as conn:
                 for ws in data.get("workspaces", []):
                     conn.execute(

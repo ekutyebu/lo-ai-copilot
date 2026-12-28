@@ -65,7 +65,7 @@ SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.SidebarFactory"
 THEME_SIDEBAR_FACTORY_NAME = "org.group11.loaicopilot.ThemeSidebarFactory"
 SIDEBAR_FACTORY_SERVICES = ("com.sun.star.ui.UIElementFactory",)
 CONFIG_FILE = pathlib.Path.home() / ".lo_ai_copilot_config.json"
-EXTENSION_VERSION = "3.12.1"
+EXTENSION_VERSION = "3.12.2"
 
 RELEASE_NOTES_TEXT = (
     "LibreOffice AI Copilot v3.12.0 (by 2BigDev)\n"
