@@ -3,6 +3,7 @@
 **Release Date:** 2026-12-28  
 **Publisher:** 2BigDev  
 **Package:** `dist/lo-ai-copilot.oxt`  
+**Live Website & Docs:** [https://2bigdev-web.vercel.app](https://2bigdev-web.vercel.app)  
 **Live API:** [https://lo-ai-copilot-api.onrender.com/docs](https://lo-ai-copilot-api.onrender.com/docs)  
 **Cloud Ollama:** [https://huggingface.co/spaces/2BigDev/lo-ai-copilot](https://huggingface.co/spaces/2BigDev/lo-ai-copilot)  
 **Extensions Store:** [https://extensions.libreoffice.org/en/extensions/show/99932](https://extensions.libreoffice.org/en/extensions/show/99932)

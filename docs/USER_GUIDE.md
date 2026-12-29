@@ -67,7 +67,7 @@ Click the **Copilot Theme** icon in the right Sidebar (or **AI Copilot -> Copilo
 
 ## 5. Settings, Privacy, Portable History & BYOK (`⚙` & `?`)
 
-Click **`⚙`** in the Sidebar header to open the organized 4-section Settings dialog, or click **`?`** anytime to open the online guide & live updates page (`https://lo-ai-copilot.vercel.app`):
+Click **`⚙`** in the Sidebar header to open the organized 4-section Settings dialog, or click **`?`** anytime to open the online guide & live updates page (`https://2bigdev-web.vercel.app`):
 
 1. **Account & Access (`Auth Only`)**:
    - Sign in or create an account (required for extension access).

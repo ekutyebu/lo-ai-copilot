@@ -8,6 +8,7 @@
     <a href="https://github.com/ekutyebu/lo-ai-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/ekutyebu/lo-ai-copilot?color=3B82F6" alt="Latest Release" /></a>
     <a href="https://extensions.libreoffice.org/en/extensions/show/99932"><img src="https://img.shields.io/badge/LibreOffice%20Extensions-Published-18A303" alt="LibreOffice Extensions Store" /></a>
     <a href="https://lo-ai-copilot-api.onrender.com/docs"><img src="https://img.shields.io/badge/Live%20API-Render%20%2B%20Neon-46E3B7" alt="Live API Docs" /></a>
+    <a href="https://2bigdev-web.vercel.app"><img src="https://img.shields.io/badge/Website-2BigDev%203D%20Portal-E95420" alt="2BigDev Website" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
     <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB" alt="Python 3.11+" />
     <img src="https://img.shields.io/badge/AI-Ollama%20Local%20LLM-0B0C0E" alt="Ollama Local LLM" />

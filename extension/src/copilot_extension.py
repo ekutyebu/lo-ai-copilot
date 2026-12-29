@@ -236,7 +236,7 @@ DEFAULT_CONFIG = {
     "history_dir": str(DEFAULT_HISTORY_DIR),
     "personal_db_url": "",
     "zero_knowledge_privacy": True,
-    "help_url": "https://lo-ai-copilot.vercel.app",
+    "help_url": "https://2bigdev-web.vercel.app",
     "active_theme": None,
     "custom_themes": [],
     "last_seen_version": "",
@@ -926,7 +926,7 @@ class CopilotHandler(unohelper.Base, XServiceInfo, XInitialization, XDispatchPro
         _add_ctrl(dlg_model, "FixedText", "lbl_lt", 8, 272, 66, 12, {"Label": "LanguageTool:"})
         _add_ctrl(dlg_model, "Edit", "ed_lt", 76, 270, 110, 14, {"Text": cfg["languagetool_url"]})
         _add_ctrl(dlg_model, "FixedText", "lblHelpUrl", 190, 272, 28, 12, {"Label": "Docs:"})
-        _add_ctrl(dlg_model, "Edit", "edHelpUrl", 218, 270, 84, 14, {"Text": cfg.get("help_url", "https://lo-ai-copilot.vercel.app")})
+        _add_ctrl(dlg_model, "Edit", "edHelpUrl", 218, 270, 84, 14, {"Text": cfg.get("help_url", "https://2bigdev-web.vercel.app")})
 
         _add_ctrl(dlg_model, "Button", "btnSave", 222, 294, 80, 18, {"Label": "Save Settings", "DefaultButton": True})
 

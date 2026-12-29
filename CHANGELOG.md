@@ -18,7 +18,7 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 - **Personal DB Linking (BYODB)**: Link your own `sqlite:///`, `postgresql://`, `mysql://`, `libsql://` (Turso), or `mongodb+srv://` database URL with a 1-click **Test & Init** schema setup.
 - **Zero-Knowledge Privacy Split**: Mandatory account authentication stays secure on the auth server, while chat history, prompts, and API keys are never shared with or logged by 2BigDev (`no_server_history: true`).
 - **Universal BYOK Auto-Detection**: Paste any API key (OpenAI, Anthropic Claude, Google Gemini, Groq, OpenRouter, xAI Grok, Hugging Face, Perplexity, DeepSeek, Mistral, Together, Fireworks, Ollama, or Custom OpenAI-compatible) to auto-detect the agent, verify the key, and populate live models.
-- **Reorganized 4-Section Settings & `?` Help Button**: Self-explanatory Settings UI plus a `?` Help & Updates button linking to `https://lo-ai-copilot.vercel.app`.
+- **Reorganized 4-Section Settings & `?` Help Button**: Self-explanatory Settings UI plus a `?` Help & Updates button linking to `https://2bigdev-web.vercel.app`.
 - **Friendly `502`/`503` Cold-Start Auto-Retry**: Automatically retries once after 4s when the cloud backend is waking up instead of showing raw HTML.
 
 ## [3.11.3] - 2026-12-23
