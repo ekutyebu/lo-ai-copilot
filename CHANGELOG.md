@@ -4,6 +4,11 @@ All notable changes to **LibreOffice AI Copilot (by 2BigDev)** are documented in
 
 ## [Unreleased]
 
+## [3.12.3] - 2026-12-29
+### Changed
+- Pointed the extension **`?` Help** button and default `help_url` to the live Vercel 3D portal (`https://2bigdev-web.vercel.app`).
+- Updated `README.md`, `docs/USER_GUIDE.md`, and `RELEASE_NOTES.md` with the **Best AI to Use (Local Ollama + BYOK)** comparison guide, Vercel badge, and refreshed SEO tags.
+
 ## [3.12.2] - 2026-12-28
 ### Fixed
 - Made `sqlite3` optional with automatic pure-Python JSON portable storage fallback in `local_history.py` because LibreOffice's embedded `soffice.bin` Python on Windows omits `_sqlite3.pyd` / `sqlite3.dll`. Fixes blank `AI Copilot` and `Copilot Theme` panels.

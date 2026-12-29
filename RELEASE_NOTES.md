@@ -1,6 +1,6 @@
-# Release Notes — LibreOffice AI Copilot `v3.12.2`
+# Release Notes — LibreOffice AI Copilot `v3.12.3`
 
-**Release Date:** 2026-12-28  
+**Release Date:** 2026-12-29  
 **Publisher:** 2BigDev  
 **Package:** `dist/lo-ai-copilot.oxt`  
 **Live Website & Docs:** [https://2bigdev-web.vercel.app](https://2bigdev-web.vercel.app)  
@@ -9,6 +9,11 @@
 **Extensions Store:** [https://extensions.libreoffice.org/en/extensions/show/99932](https://extensions.libreoffice.org/en/extensions/show/99932)
 
 ---
+
+## What's New in `v3.12.3`
+- **Live 2BigDev 3D Portal & Docs (`https://2bigdev-web.vercel.app`)**: The **`?` Help** button and Settings now open the live Ubuntu-inspired 3D **2BigDev** documentation, downloads, changelog, and trust portal hosted on Vercel.
+- **Best AI & BYOK Comparison Guide**: Added side-by-side guidance for choosing the best AI across **Groq, Google Gemini, Anthropic Claude, OpenAI, OpenRouter, DeepSeek, and Local Ollama**.
+- **SEO & Discoverability**: Added Vercel & AI-Assisted badges and updated GitHub SEO tags.
 
 ## What's New in `v3.12.2`
 - **Portable History Folder & Effortless PC Migration (`v3.12.0`–`v3.12.2`)**: Choose any folder on your computer to save chats & workspaces (`Export Backup JSON` / `Import from Folder...`), with pure-Python JSON fallback when LibreOffice's embedded Python omits `_sqlite3`.

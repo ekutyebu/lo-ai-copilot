@@ -8,7 +8,7 @@
     <a href="https://github.com/ekutyebu/lo-ai-copilot/releases/latest"><img src="https://img.shields.io/github/v/release/ekutyebu/lo-ai-copilot?color=3B82F6" alt="Latest Release" /></a>
     <a href="https://extensions.libreoffice.org/en/extensions/show/99932"><img src="https://img.shields.io/badge/LibreOffice%20Extensions-Published-18A303" alt="LibreOffice Extensions Store" /></a>
     <a href="https://lo-ai-copilot-api.onrender.com/docs"><img src="https://img.shields.io/badge/Live%20API-Render%20%2B%20Neon-46E3B7" alt="Live API Docs" /></a>
-    <a href="https://2bigdev-web.vercel.app"><img src="https://img.shields.io/badge/Website-2BigDev%203D%20Portal-E95420" alt="2BigDev Website" /></a>
+    <a href="https://2bigdev-web.vercel.app"><img src="https://img.shields.io/badge/Vercel-2BigDev%20Live%20Portal-000000?logo=vercel&logoColor=white" alt="Deployed on Vercel — 2BigDev Portal" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
     <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB" alt="Python 3.11+" />
     <img src="https://img.shields.io/badge/AI-Ollama%20Local%20LLM-0B0C0E" alt="Ollama Local LLM" />
@@ -74,9 +74,22 @@ Switch models anytime using the **`Model`** dropdown in the Sidebar (`ollama pul
 
 > **TL;DR:** On an **8 GB RAM / CPU-only** machine, use **`llama3.2:1b`** for speed or **`qwen2.5:3b`** for the sharpest tables/themes. On **16 GB+ RAM or GPU**, **`qwen2.5:7b`** delivers the highest overall quality.
 
+### Best AI Provider to Use (BYOK — Paste Any Key in `⚙` Settings)
+
+| Provider | Best Model(s) | Free Tier | Best For | Why Pick It |
+| :--- | :--- | :---: | :--- | :--- |
+| **Groq** | `llama-3.3-70b-versatile` | ✅ Generous | Fastest Writer & chat replies | Ultra-low latency (~300+ tok/s), zero waiting |
+| **Google Gemini** | `gemini-2.5-flash` / `gemini-2.5-pro` | ✅ Yes | Long documents, tables & Vision | Huge context window + strong structured JSON |
+| **Anthropic Claude** | `claude-3-7-sonnet` / `claude-3-5-haiku` | Paid | Academic/legal prose & rewrites | Most natural, nuanced long-form editing |
+| **OpenAI** | `gpt-4o-mini` / `gpt-4o` / `o3-mini` | Paid | All-around drafting & Calc formulas | Reliable instruction-following & JSON output |
+| **OpenRouter** | Any (`openai/*`, `anthropic/*`, `:free`) | ✅ Free models | Trying 100+ models with 1 key | Single key unlocks free & frontier models |
+| **DeepSeek** | `deepseek-chat` / `deepseek-reasoner` | Low cost | Complex reasoning & structured plans | High quality at fraction of frontier cost |
+| **Local Ollama** | `llama3.2:1b` / `qwen2.5:3b` | ✅ 100% Free | Maximum offline privacy | Zero data leaves your computer |
+
 ---
 
 ## Live Links
+- **2BigDev 3D Website & Docs Portal (Vercel):** [2bigdev-web.vercel.app](https://2bigdev-web.vercel.app)
 - **LibreOffice Extensions Store:** [LibreOffice AI Copilot (Extension #99932)](https://extensions.libreoffice.org/en/extensions/show/99932)
 - **GitHub Latest `.oxt` Release:** [github.com/ekutyebu/lo-ai-copilot/releases/latest](https://github.com/ekutyebu/lo-ai-copilot/releases/latest)
 - **Live Cloud API & Interactive Swagger Docs:** [lo-ai-copilot-api.onrender.com/docs](https://lo-ai-copilot-api.onrender.com/docs) ([Health Check](https://lo-ai-copilot-api.onrender.com/health))
